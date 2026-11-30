@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "あいま(AI-ma)：AIの待ち時間を知らせる",
+  "version": "0.1.0",
+  "description": "ChatGPT・Claude・Gemini が答えを書いている間を、このPCのあいまアプリに知らせます。送るのは「書き始めた」「書き終えた」だけで、会話の中身は読みません。",
+  "icons": { "48": "icon48.png", "128": "icon128.png" },
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["http://127.0.0.1:47815/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://claude.ai/*", "https://gemini.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

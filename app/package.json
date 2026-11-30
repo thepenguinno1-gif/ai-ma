@@ -1,0 +1,109 @@
+{
+  "name": "aima",
+  "productName": "あいま",
+  "version": "0.1.6",
+  "private": true,
+  "description": "AIの回答待ちの合間に、大学の課題をキリのいいステップで進めるアプリ",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "selftest": "electron . --selftest",
+    "postinstall": "node node_modules/electron/install.js",
+    "dist": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:signed": "node scripts/dist-mac-signed.cjs",
+    "publish:download": "bash scripts/publish-download.sh"
+  },
+  "devDependencies": {
+    "electron": "45.3.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.10.0"
+  },
+  "build": {
+    "appId": "dev.aima.app",
+    "productName": "あいま",
+    "artifactName": "aima-${version}-${arch}.${ext}",
+    "directories": {
+      "output": "../dist"
+    },
+    "files": [
+      "**/*",
+      "!scripts/**",
+      "!**/*.map",
+      "!**/README.md",
+      {
+        "from": "../intake",
+        "to": "intake",
+        "filter": [
+          "*.mjs",
+          "!test.mjs"
+        ]
+      },
+      {
+        "from": "../steps",
+        "to": "steps",
+        "filter": [
+          "**/*.mjs",
+          "!**/test.mjs",
+          "!**/test-*.mjs"
+        ]
+      }
+    ],
+    "extraResources": [
+      {
+        "from": "../extension",
+        "to": "extension"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "Moodle",
+        "schemes": [
+          "moodlemobile"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "icon": "assets/icon.png",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "LSUIElement": false
+      }
+    },
+    "dmg": {
+      "title": "あいま ${version}"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "あいま",
+      "artifactName": "aima-setup-${version}-${arch}.${ext}",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

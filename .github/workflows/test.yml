@@ -1,0 +1,18 @@
+# プルリクエストと push のたびに、取り込みと分解・選び方のテストを流す。
+name: テスト
+on:
+  push:
+    branches: [main, g1-eval, g2-optimize, g3-app]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 取り込みのテスト
+        run: cd intake && node test.mjs
+      - name: 分解・選び方・待ち時間・記録のテスト
+        run: cd steps && node test.mjs

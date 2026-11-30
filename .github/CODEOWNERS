@@ -1,0 +1,14 @@
+# フォルダごとに、プルリクエストを確かめる人を決める（docs/contracts.md の受け持ちと同じ）。
+# 各メンバーの GitHub のユーザー名がそろったら、# を外して @ユーザー名 を入れる。
+
+# *                       @<リーダー>
+# /steps/core/            @<リーダー>
+# /docs/contracts.md      @<リーダー>
+# /eval/                  @<G1 の 3 人>
+# /steps/optimize/        @<G2 の 2 人>
+# /steps/wait/            @<G2 の 2 人>
+# /steps/decompose/       @<G2 の 2 人>
+# /sim/                   @<G2 の 2 人>
+# /app/                   @<G3 の 2 人>
+# /extension/             @<G3 の 2 人>
+# /intake/                @<G3 の 2 人>

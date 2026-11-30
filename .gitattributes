@@ -1,0 +1,10 @@
+# Windows と Mac で改行をそろえる（リポジトリの中は LF）。
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.icns binary
+*.pdf binary
+*.pptx binary
+*.xlsx binary
+*.mp4 binary
