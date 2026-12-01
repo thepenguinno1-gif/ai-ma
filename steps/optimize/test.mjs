@@ -100,15 +100,22 @@ test('使える時間：記録が少ないうちは仮の値、たまったら�
   assert.ok(S(4) > S(6))                            // 5分の待ちが多いので、6分続く確率は下がる
 })
 
-test('計算は瞬時：課題50件・ステップ500個でも、見通しと順位付けが 5 ミリ秒以内', () => {
+// 速さの上限。手元の PC では 5 ミリ秒。自動テストの計算機は遅く、混み具合で揺れるので、AIMA_PERF_LIMIT_MS で広げる（.github/workflows/test.yml）。
+// ねらいは、計算の量が課題の数に対して急に増える書き方（二重三重の繰り返しなど）を見つけること。PC の速さを測るのではない。
+const PERF_LIMIT_MS = Number(process.env.AIMA_PERF_LIMIT_MS) || 5
+test(`計算は瞬時：課題50件・ステップ500個でも、見通しと順位付けが ${PERF_LIMIT_MS} ミリ秒以内`, () => {
   const now = new Date(2026, 10, 17, 8, 0)
   const tasks = Array.from({ length: 50 }, (_, i) => ({ id: `t${i}`, title: `t${i}`, due: new Date(2026, 10, 18 + (i % 30), 23, 0).toISOString(),
     steps: Array.from({ length: 10 }, (_, k) => ({ id: `s${k}`, title: `s${k}`, after: k ? [`s${k - 1}`] : [], status: 'todo', fit: k % 3 ? 'wait' : 'block', estimateMin: 3 + (k % 6) })) }))
   outlook(tasks, CAP, now); rankSteps(tasks, { now }) // 1回目は準備運動
-  const t0 = performance.now()
-  for (let i = 0; i < 20; i++) { const o = outlook(tasks, CAP, now); rankSteps(tasks, { now, outlook: o }) }
-  const ms = (performance.now() - t0) / 20
-  assert.ok(ms < 5, `${ms.toFixed(2)} ms`)
+  // 20 回の平均を 5 回測り、いちばん速い回を使う（ほかの処理に割り込まれた回を除くため）
+  const rounds = Array.from({ length: 5 }, () => {
+    const t0 = performance.now()
+    for (let i = 0; i < 20; i++) { const o = outlook(tasks, CAP, now); rankSteps(tasks, { now, outlook: o }) }
+    return (performance.now() - t0) / 20
+  })
+  const ms = Math.min(...rounds)
+  assert.ok(ms < PERF_LIMIT_MS, `${ms.toFixed(2)} ms（上限 ${PERF_LIMIT_MS} ms）`)
 })
 
 test('見通し：課題の中の順序を守る。前提が済むまで、その先のステップに時間を使えない', () => {

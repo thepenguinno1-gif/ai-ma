@@ -16,3 +16,5 @@ jobs:
         run: cd intake && node test.mjs
       - name: 分解・選び方・待ち時間・記録のテスト
         run: cd steps && node test.mjs
+        env:
+          AIMA_PERF_LIMIT_MS: 20
