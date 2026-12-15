@@ -98,3 +98,9 @@ test('自動で選ぶとき、ログインしていないと分かっている A
   assert.equal(r2.provider, 'gemini-api')
   assert.deepEqual(calls, ['gemini'])
 })
+
+test('依頼文：過去の課題10件で見つけた分け方の決まりが入る', () => {
+  const p = buildPrompt({ title: 'Homework report 1', courseName: '計画アルゴリズム', due: '2026-04-20T00:00:00+09:00' }, 'paste')
+  for (const w of ['ふつうの学生を基準', '小問ごとにステップを分けます', '自分の案を出す課題', '図を描く課題', '計算する課題', 'プログラムを書く課題', 'ヒント', '回数か最小の形で区切ります', '採点基準と提出の条件'])
+    assert.ok(p.includes(w), `「${w}」が入っていない`)
+})
