@@ -5,7 +5,9 @@ async function post(body) {
 }
 chrome.runtime.onMessage.addListener((m, sender) => {
   if (!m || !['submit', 'complete', 'hello'].includes(m.type)) return
-  post({ type: m.type, site: m.site, tab: sender.tab?.id ?? 0 })
+  // 質問の文字数（数）と添付の有無（あり・なし）だけを足す。ほかのものは渡さない
+  const extra = m.type === 'submit' ? { ...(Number.isInteger(m.chars) && { chars: m.chars }), ...(typeof m.attach === 'boolean' && { attach: m.attach }) } : {}
+  post({ type: m.type, site: m.site, tab: sender.tab?.id ?? 0, ...extra })
 })
 chrome.runtime.onInstalled.addListener(() => post({ type: 'hello', site: 'extension', tab: 0 }))
 chrome.runtime.onStartup.addListener(() => post({ type: 'hello', site: 'extension', tab: 0 }))

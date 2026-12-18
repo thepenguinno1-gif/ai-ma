@@ -30,7 +30,7 @@
 
 ```bash
 cd app && npm install && npm start          # 起動
-cd app && npx electron . --selftest         # 自己テスト（26項目。ボードの動きも見る）
+cd app && npx electron . --selftest         # 自己テスト（29項目。ボードの動きも見る）
 cd intake && node test.mjs                  # 取り込みのテスト
 cd steps && node test.mjs                   # 分解・選び方のテスト
 cd app && npm run dist                      # Mac 用の dmg（dist/）

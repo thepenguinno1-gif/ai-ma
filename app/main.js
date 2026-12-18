@@ -77,8 +77,8 @@ const timers = []
 let lib = null
 async function load() {
   if (!lib) {
-    const [store, plan, logm, run, ws, add, cli, look, wx, nt, setup, net] = await Promise.all(['intake/store.mjs', 'steps/plan.mjs', 'steps/log.mjs', 'intake/run.mjs', 'intake/moodle-ws.mjs', 'intake/add.mjs', 'steps/claude-cli.mjs', 'steps/outlook.mjs', 'intake/weather.mjs', 'intake/notion.mjs', 'intake/setup-core.mjs', 'intake/net.mjs'].map(mod))
-    lib = { ...store, ...plan, ...logm, ...run, ...ws, ...add, ...cli, ...look, weather: wx, notionAppUrl: nt.notionAppUrl, setNotionDone: nt.setNotionDone, createNotion: nt.createNotion, setup, netMessage: net.netMessage }
+    const [store, plan, logm, run, ws, add, cli, look, wx, nt, setup, net, upd] = await Promise.all(['intake/store.mjs', 'steps/plan.mjs', 'steps/log.mjs', 'intake/run.mjs', 'intake/moodle-ws.mjs', 'intake/add.mjs', 'steps/claude-cli.mjs', 'steps/outlook.mjs', 'intake/weather.mjs', 'intake/notion.mjs', 'intake/setup-core.mjs', 'intake/net.mjs', 'intake/update.mjs'].map(mod))
+    lib = { ...store, ...plan, ...logm, ...run, ...ws, ...add, ...cli, ...look, weather: wx, notionAppUrl: nt.notionAppUrl, setNotionDone: nt.setNotionDone, createNotion: nt.createNotion, setup, netMessage: net.netMessage, update: upd }
   }
   return lib
 }
@@ -91,7 +91,8 @@ function calc(tasks, now = new Date()) {
   const t0 = performance.now()
   const cap = lib.capacity(events, lib.read('config.json', {}).capacity ?? {}, now)
   const out = lib.outlook(tasks, cap, now)
-  const survival = lib.waitSurvival(events)
+  // 待っている最中なら、その AI と質問の長さに合う記録で推定する（条件がなければ全体の記録）
+  const survival = lib.waitSurvival(events, waiting ? { site: waiting.label.split(':')[0], chars: waiting.chars } : {})
   const rank = lib.rankSteps(tasks, { lastTaskId, skip, now, survival, outlook: out })
   return { cap, out, survival, rank, ms: performance.now() - t0, events }
 }
@@ -398,7 +399,10 @@ function startWaitServer() {
       const site = String(ev.site ?? '').slice(0, 20)
       watch.extension.lastSeen = Date.now()
       if (site && site !== 'extension') watch.extension.sites[site] = Date.now()
-      if (ev.type === 'submit' || ev.type === 'complete') onEvent({ type: ev.type, sessionId: `${site}:${Number(ev.tab) || 0}`, via: 'extension' })
+      // 質問の文字数と添付の有無は、拡張機能が数だけを送ってくる。文章そのものは送られてこない
+      const chars = Number.isInteger(ev.chars) && ev.chars >= 0 && ev.chars <= 1e6 ? ev.chars : null
+      const attach = typeof ev.attach === 'boolean' ? ev.attach : null
+      if (ev.type === 'submit' || ev.type === 'complete') onEvent({ type: ev.type, sessionId: `${site}:${Number(ev.tab) || 0}`, via: 'extension', chars, attach })
       else refreshUi()
     })
   })
@@ -526,18 +530,70 @@ async function uiAsk(name, arg = {}) {
   return { ok: false, error: '知らない操作です' }
 }
 
+// ---------- 新しい版の知らせ ----------
+// 起動のときと 1 日に 1 回、配布のリリースの最新の版を見る。新しければ壁に知らせを出す。入れ替えは自分でしてもらう
+let newVersion = ''
+async function checkUpdate() { const v = await lib.update.latestVersion(app.getVersion()); if (v !== newVersion) { newVersion = v; refreshUi() } }
+
+// ---------- 試行 ----------
+// app/trial.json の boardFrom（日時）より前は「記録だけの週」で、送信してもボードを出さない。null ならいつも出す。
+// ~/.aima/trial.json に同じ項目を書くと、そちらを使う。参加者の番号（code）もそこに置く。
+const trialCfg = () => ({ ...require('./trial.json'), ...lib.read('trial.json', {}) })
+const boardOn = (now = new Date()) => { const d = new Date(trialCfg().boardFrom ?? 0); return isNaN(d) || now >= d }
+// 参加者の番号。名前やメールアドレスとは関係のない、でたらめな 6 文字。アンケートと記録を結ぶためだけに使う
+function trialCode() {
+  const t = lib.read('trial.json', {})
+  if (!/^[A-Z2-9]{6}$/.test(t.code ?? '')) { t.code = Array.from(require('node:crypto').randomBytes(6), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join(''); lib.write('trial.json', t) }
+  return t.code
+}
+// 出すファイルの中身。記録のうち、決めた項目だけを写す（steps/log.mjs の exportEvents）
+function trialExport() {
+  const events = lib.exportEvents(lib.readEvents())
+  return { format: 'aima-trial-1', code: trialCode(), app: app.getVersion(), platform: process.platform, boardFrom: trialCfg().boardFrom ?? null, exportedAt: new Date().toISOString().slice(0, 19) + 'Z', events }
+}
+// 書き出す前に、何が入って何が入らないかを見せる。保存するだけで、どこにも送らない
+async function trialSave() {
+  const data = trialExport()
+  const n = t => data.events.filter(e => e.type === t).length
+  const day = iso => iso?.slice(0, 10) ?? '–'
+  const r = await dialog.showMessageBox(controlWin, {
+    type: 'info', buttons: ['ファイルに保存する', 'やめる'], defaultId: 0, cancelId: 1,
+    message: `試行の記録を書き出します（${data.events.length} 件）`,
+    detail: [
+      `参加者の番号：${data.code}`,
+      `期間：${day(data.events[0]?.at)} 〜 ${day(data.events.at(-1)?.at)}`,
+      `AI に送信 ${n('submit')} 回・ボードを出した ${n('shown')} 回・始めた ${n('start')} 回・済ませた ${n('done')} 回`,
+      '',
+      '入るもの：時刻、AI の種類、待った秒数、質問の文字数（丸めた数）と添付の有無、ステップの見積もりとかかった時間、ボードで押したボタン。',
+      '入らないもの：質問や返事の文章、課題名、ステップ名、科目名、資料、LMS や Notion のアドレスとトークン、名前やメールアドレス。',
+      '',
+      'ファイルは保存するだけで、アプリからはどこにも送りません。保存したファイルはメモ帳などで開いて中身を確かめられます。',
+    ].join('\n'),
+  })
+  if (r.response !== 0) return { ok: false }
+  const f = await dialog.showSaveDialog(controlWin, { title: '試行の記録を保存する', defaultPath: path.join(app.getPath('downloads'), `aima-trial-${data.code}.json`), filters: [{ name: 'JSON', extensions: ['json'] }] })
+  if (f.canceled || !f.filePath) return { ok: false }
+  fs.writeFileSync(f.filePath, JSON.stringify(data, null, 1))
+  shell.showItemInFolder(f.filePath)
+  return { ok: true, file: f.filePath }
+}
+
 // ---------- AIの状態 ----------
 function onEvent(ev) {
   if (ev.type === 'submit') {
     if (waiting) return
-    waiting = { sessionId: ev.sessionId, at: Date.now(), via: ev.via ?? 'sessions' }
+    const via = ev.via ?? 'sessions'
+    // 記録に書く名前は「AI の名前:番号」の形にそろえる。Claude Code は claude-code を頭に付ける
+    waiting = { sessionId: ev.sessionId, label: via === 'sessions' ? `claude-code:${ev.sessionId}` : String(ev.sessionId), at: Date.now(), via, chars: ev.chars ?? null }
     skip = []
-    lib.logEvent('submit', { session: ev.sessionId, via: ev.via ?? 'sessions' })
+    const board = boardOn()
+    lib.logEvent('submit', { session: waiting.label, via, ...(ev.chars != null && { chars: ev.chars }), ...(ev.attach != null && { attach: ev.attach }), ...(trialCfg().boardFrom && { board }) })
     rememberChatApp()
-    if (!shown && !chatWorking()) offer()
+    // 試行の「記録だけの週」は、記録だけ取ってボードは出さない
+    if (board && !shown && !chatWorking()) offer()
   } else if (ev.type === 'complete') {
     if (!waiting || (ev.sessionId && waiting.sessionId && ev.sessionId !== waiting.sessionId)) return
-    lib.logEvent('arrival', { session: waiting.sessionId, waitSec: Math.round((Date.now() - waiting.at) / 1000) })
+    lib.logEvent('arrival', { session: waiting.label, waitSec: Math.round((Date.now() - waiting.at) / 1000) })
     waiting = null
     if (shown?.mode === 'offer') cardAct('timeout')          // 始めていない提案は、回答が届いたらしまう
     else if (shown) { shown.arrived = true; showCard('card:nudge') } // 進行中なら、揺らして知らせる
@@ -852,6 +908,8 @@ function uiState() {
     // はじめの設定がまだで、取り込み元もないときだけ、画面を開いたときに設定を出す
     needsSetup: (c => !c.setupDone && !c.moodle?.calendarUrl && !c.notion?.token)(lib.read('config.json', {})),
     metrics: lib.metrics(c.events, since),
+    newVersion,
+    trial: (() => { const t = trialCfg(); return { code: t.code ?? '', boardFrom: t.boardFrom ?? null, boardOn: boardOn(now) } })(),
     theme: boardTheme(),
     done: doneLog(c.events, now),
     board: (() => { const b = boardCfg(); return { theme: b.theme !== false, place: b.place?.name ?? '', label: boardTheme()?.label ?? '', error: weatherState.error } })(),
@@ -925,6 +983,8 @@ async function uiActInner(name, arg) {
     try { saveBoardCfg({ place: await lib.weather.geocode(String(arg.name).slice(0, 60)) }); weatherState.error = ''; await refreshWeather() } catch (e) { weatherState.error = lib.netMessage(e) }
   }
   else if (name === 'board-reset') reattachBoard()
+  else if (name === 'trial-export') { await trialSave(); return }
+  else if (name === 'open-download') { openLink(lib.update.DOWNLOAD_PAGE); return }
   else if (name === 'capacity') {
     // 1日に課題へ使えるまとまった時間（平日・休日）。見通しの計算に使う
     const cfg = lib.read('config.json', {})
@@ -997,7 +1057,7 @@ app.on('second-instance', (_e, argv) => {
 app.on('open-url', (e, url) => { e.preventDefault(); if (url.startsWith('moodlemobile://')) onLaunchUrl(url) })
 app.on('activate', () => { if (!SELFTEST) showControl() })
 app.on('before-quit', () => { quitting = true; timers.forEach(clearInterval) })
-app.on('will-quit', () => globalShortcut.unregisterAll())
+app.on('will-quit', () => { globalShortcut.unregisterAll(); if (lib && !SELFTEST && !SHOT) lib.logEvent('quit') })
 app.on('window-all-closed', () => app.quit())
 
 app.whenReady().then(async () => {
@@ -1041,7 +1101,7 @@ app.whenReady().then(async () => {
   ipcMain.handle('ui:state', () => uiState())
   ipcMain.on('ui:act', (_e, name, arg) => uiAct(name, arg))
   ipcMain.handle('ui:ask', (_e, name, arg) => uiAsk(name, arg).catch(e => ({ ok: false, error: e.message })))
-  if (!SELFTEST && !SHOT) { startWaitServer(); registerShortcut() }
+  if (!SELFTEST && !SHOT) { startWaitServer(); registerShortcut(); lib.logEvent('launch', { version: app.getVersion(), platform: process.platform }) }
   ipcMain.on('viewer:ready', () => { if (viewerWin?.pending) { viewerWin.webContents.send('viewer:show', viewerWin.pending); viewerWin.pending = null } })
   ipcMain.on('viewer:act', (_e, name) => {
     if (!viewing) return
@@ -1105,6 +1165,7 @@ app.whenReady().then(async () => {
   timers.push(setInterval(sync, SYNC_EVERY_MS))
   refreshWeather()
   timers.push(setInterval(refreshWeather, 30 * 60e3))
+  if (!SELFTEST && !SHOT) { checkUpdate(); timers.push(setInterval(checkUpdate, 24 * 3600e3)) }
 })
 
 // ---------- 自己テスト（npm run selftest） ----------
@@ -1156,6 +1217,16 @@ async function selftest() {
     check('記録に、送信・提示・開始・到着・完了・見送りが残る', ['submit', 'shown', 'start', 'arrival', 'done', 'timeout'].every(x => ev.includes(x)), ev.join(','))
     const m = lib.metrics(lib.readEvents())
     check('指標が計算できる', m.shown >= 2 && m.started === 1 && m.done === 1, m)
+
+    // 試行の記録：書き出しには課題名もステップ名も入らず、記録だけの週はボードを出さない
+    const exp = JSON.stringify(trialExport())
+    check('書き出しに課題名・ステップ名・もとの番号が入らない', /"claude-code:1"/.test(exp) && /"task":"t1"/.test(exp) && !/Lecture|投稿|moodle|Smart|スマート/.test(exp), exp.slice(0, 200))
+    lib.write('trial.json', { ...lib.read('trial.json', {}), boardFrom: new Date(Date.now() + 86400e3).toISOString() })
+    session('busy'); await wait(900)
+    const quiet = lib.readEvents().at(-1)
+    check('記録だけの週は、送信してもボードを出さず、記録だけ残す', !cardWin.isVisible() && !shown && quiet.type === 'submit' && quiet.board === false, quiet)
+    session('idle'); await wait(900)
+    lib.write('trial.json', { ...lib.read('trial.json', {}), boardFrom: null })
 
     // つかんで強く引くと紐がちぎれ、運んだ場所に留まる。次に出すときもそこに出る
     // ボードが降りてきて止まるまで待ってから引く（出した直後は描画が間引かれることがある）

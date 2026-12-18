@@ -53,14 +53,30 @@
 
 | `type` | ほかの項目 | いつ |
 | --- | --- | --- |
-| `submit` | `session`・`via`（`sessions`・`extension`・`shortcut`） | AI に送信した（待ちの始まり） |
+| `submit` | `session`・`via`（`sessions`・`extension`・`shortcut`）・`chars`・`attach`・`board` | AI に送信した（待ちの始まり） |
 | `arrival` | `session`・`waitSec` | AI の返事が届いた（待ちの終わり） |
 | `shown` | `task`・`step`・`estimateMin` | ボードにステップを出した |
 | `start` | `task`・`step`・`estimateMin` | 「始める」を押した |
 | `done` | `task`・`step`・`estimateMin`・`actualSec`・`kind`・`duringWait`・`manual`・`taskTitle`・`stepTitle` | ステップを済ませた |
 | `dismiss`・`timeout`・`other`・`pause` | `task`・`step` | 閉じた・無視されて消えた・別のを選んだ・中断した |
+| `launch`・`quit` | `version`・`platform`（`launch` だけ） | アプリを起動した・終了した |
 
-試行で記録を集めるときは、`taskTitle`・`stepTitle`・`session` を外してから出してもらう（G3 の「記録を集める仕組み」）。G1 の分析は、これらがない記録で動くように作る。
+`session` は「AI の名前:番号」の形。AI の名前は `chatgpt`・`claude`・`gemini`（拡張機能）、`claude-code`、`shortcut`。2026-12 より前の記録では、Claude Code の `session` に頭の `claude-code:` がない。
+
+`chars` は質問の文字数、`attach` は添付の有無。拡張機能がページの中で数え、数だけを渡す。質問や返事の文章は記録に入らない。数えられなかったとき（ショートカット、Claude Code、送る操作を拾えなかったとき）は項目ごとない。`board` は試行のときだけ入り、`false` は「記録だけの週」でボードを出さなかった送信。
+
+### 試行で出してもらう記録
+
+参加者は、設定の「記録を書き出す」でファイル（`aima-trial-<番号>.json`）を作り、自分で提出する。アプリからはどこにも送らない。作るのは `steps/log.mjs` の `exportEvents`。
+
+ファイルの形は `{ format: 'aima-trial-1', code, app, platform, boardFrom, exportedAt, events }`。`code` は参加者の番号（でたらめな 6 文字。アンケートと結ぶためだけに使う）。`events` は上の表の記録から、次のように作る。
+
+- 写すのは `EXPORT_FIELDS` にある項目だけ。`taskTitle`・`stepTitle` などは出ない。あとから記録に項目を足しても、`EXPORT_FIELDS` に足さないかぎり出ない。
+- `task` は `t1`・`t2`…、`session` は `chatgpt:1`・`claude-code:2`…と、通し番号に置き換える。AI の名前は残るので、`waitSamples` はそのまま使える。
+- `chars` は上から 2 桁に丸める（1234 → 1200）。`at` は秒まで。
+- `board-moved`・`notion-done` と、表にない `type` は出ない。
+
+G1 の分析は、この形の記録で動くように作る。記録に新しい項目を足して試行で集めたいときは、`EXPORT_FIELDS` とこの文書とテストを同じプルリクエストで直し、同意書の項目とも合わせる。
 
 ## 関数
 
@@ -68,7 +84,8 @@
 | --- | --- | --- |
 | `rankSteps(tasks, { now, lastTaskId, skip, survival, outlook })` | `steps/optimize/rank.mjs` | 課題の配列 → 候補の配列（点数の高い順）。1 件は `{ task, step, score, urgency, prob, gainMin, reason, doing }` |
 | `outlook(tasks, capacity, now)` | `steps/optimize/outlook.mjs` | 課題と使える時間 → `{ byTask, today, late, tight }` |
-| `waitSurvival(events)` | `steps/wait/survival.mjs` | 記録 → 関数 `S(p)`（待ちが p 分以上続く確率）。`S.samples` に使った件数 |
+| `waitSurvival(events, { site, chars })` | `steps/wait/survival.mjs` | 記録と今の質問の条件（なくてもよい） → 関数 `S(p)`（待ちが p 分以上続く確率）。`S.samples` に使った件数。アプリは待っている AI の名前と質問の文字数を渡す |
+| `exportEvents(events, { since, until })` | `steps/log.mjs` | 記録 → 試行で出してもらう形の記録（上の「試行で出してもらう記録」） |
 | `makePlan(task, { provider, keys, runners })` | `steps/decompose/plan.mjs` | 課題 → `{ task, provider, fallback }`（`task.steps` が埋まる） |
 | `metrics(events, since)` | `steps/log.mjs` | 記録 → 採用率・完了率・待ちで進んだ分数・見積もりの誤差・戻りの遅れ |
 

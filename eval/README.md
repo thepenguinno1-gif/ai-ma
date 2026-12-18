@@ -6,6 +6,6 @@
 - 分析のスクリプト：記録（`events.jsonl`）を読んで、数字と図を出す。言語は Python でも JavaScript でもよい
 - アンケートの集計
 
-記録の形は [../docs/contracts.md](../docs/contracts.md) の「記録」にある。指標の計算の例は `steps/log.mjs` の `metrics` にある（採用率・完了率・待ちで進んだ分数・見積もりの誤差・戻りの遅れ）。
+記録の形は [../docs/contracts.md](../docs/contracts.md) の「記録」と「試行で出してもらう記録」にある。参加者が出すファイルは、アプリの設定の「記録を書き出す」で作る `aima-trial-<番号>.json`。指標の計算の例は `steps/log.mjs` の `metrics` にある（採用率・完了率・待ちで進んだ分数・見積もりの誤差・戻りの遅れ）。
 
 参加者から集めた記録は、課題名と会話の手がかりを外したものだけを `eval/data/` に置く。外す前のファイルはコミットしない。

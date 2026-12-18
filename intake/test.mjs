@@ -461,3 +461,18 @@ test('通信の失敗を、人に分かる言葉にする', async () => {
   assert.match(netMessage(Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' })), /返事が来ませんでした/)
   assert.equal(netMessage(new Error('LMS が 500 を返しました')), 'LMS が 500 を返しました')
 })
+
+test('新しい版の知らせ：版を比べる。読めない版やつながらないときは知らせない', async () => {
+  const { isNewer, latestVersion } = await import('./update.mjs')
+  assert.equal(isNewer('v0.1.7', '0.1.6'), true)
+  assert.equal(isNewer('0.2.0', '0.1.10'), true)
+  assert.equal(isNewer('0.1.10', '0.1.9'), true)
+  assert.equal(isNewer('0.1.6', '0.1.6'), false)
+  assert.equal(isNewer('0.1.5', '0.1.6'), false)
+  assert.equal(isNewer('最新', '0.1.6'), false)
+  const reply = tag => async () => ({ ok: true, json: async () => ({ tag_name: tag }) })
+  assert.equal(await latestVersion('0.1.6', reply('v0.1.7')), '0.1.7')
+  assert.equal(await latestVersion('0.1.7', reply('v0.1.7')), '')
+  assert.equal(await latestVersion('0.1.6', async () => ({ ok: false })), '')
+  assert.equal(await latestVersion('0.1.6', async () => { throw new Error('fetch failed') }), '')
+})
