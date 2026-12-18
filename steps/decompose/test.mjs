@@ -98,3 +98,39 @@ test('自動で選ぶとき、ログインしていないと分かっている A
   assert.equal(r2.provider, 'gemini-api')
   assert.deepEqual(calls, ['gemini'])
 })
+
+test('依頼文：過去の課題10件で見つけた分け方の決まりが入る', () => {
+  const p = buildPrompt({ title: 'Homework report 1', courseName: '計画アルゴリズム', due: '2026-04-20T00:00:00+09:00' }, 'paste')
+  for (const w of ['ふつうの学生を基準', '小問ごとにステップを分けます', '自分の案を出す課題', '図を描く課題', '計算する課題', 'プログラムを書く課題', 'ヒント', '回数か最小の形で区切ります', '採点基準と提出の条件'])
+    assert.ok(p.includes(w), `「${w}」が入っていない`)
+})
+
+import { measure, ratio } from './compare.mjs'
+
+test('比べる道具：見積もりの合計と待ち向きの時間を数え、基準の時間との比を出す', () => {
+  const m = measure({ steps: [{ estimateMin: 5, fit: 'wait' }, { estimateMin: 25, fit: 'block' }, { estimateMin: null, fit: 'wait' }] })
+  assert.equal(m.estimateMin, 30)
+  assert.equal(m.waitMin, 5)
+  assert.equal(m.unknown, 1)
+  assert.equal(ratio(m, { actualMin: 30, typicalMin: 60 }), 0.5)
+  assert.equal(ratio(m, {}), null)
+  assert.equal(m.shallow, false)
+  assert.equal(measure({ steps: [{ kind: 'read', estimateMin: 5, fit: 'wait' }, { kind: 'check', estimateMin: 3, fit: 'wait' }] }).shallow, true)
+})
+
+test('依頼文：資料があれば読んでから分ける決まりが入る', () => {
+  assert.ok(buildPrompt({ title: 'x' }, 'cli').includes('分ける前に必ず全部を開いて読みます'))
+})
+
+test('資料があるのに読まずに終わったら、1 回だけ頼み直す', async () => {
+  const shallow = '{"steps":[{"title":"PDFを開く","kind":"read","estimateMin":5,"fit":"wait"},{"title":"順番を決める","kind":"check","estimateMin":3,"fit":"wait"}]}'
+  const full = '{"steps":[{"title":"(1)を解く","kind":"solve","estimateMin":8,"fit":"wait"},{"title":"(2)を解く","kind":"solve","estimateMin":8,"fit":"wait"},{"title":"見直す","kind":"check","estimateMin":4,"fit":"wait"}]}'
+  const prompts = []
+  const t = { id: 'a', title: 'Report', due: '2026-04-20T00:00:00+09:00', materials: [{ filename: 'r.pdf', path: '/m/r.pdf' }] }
+  const r = await makePlan(t, { provider: 'claude-cli', runners: { 'claude-cli': async p => { prompts.push(p); return prompts.length === 1 ? shallow : full } } })
+  assert.equal(prompts.length, 2)
+  assert.ok(prompts[1].includes('頼み直し'))
+  assert.equal(r.task.steps.length, 3)
+  const r2 = await makePlan({ ...t, materials: [] }, { provider: 'claude-cli', runners: { 'claude-cli': async () => shallow } })
+  assert.equal(r2.task.steps.length, 2, '資料がなければ頼み直さない')
+})

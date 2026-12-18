@@ -23,12 +23,14 @@ export async function makePlan(task, { provider = 'auto', keys = {}, Anthropic =
   const usable = p => !exclude.includes(p) && (runners[p] || (found[p]?.found && found[p].loggedIn !== false))
   const order = provider === 'auto' ? (run ? ['claude-cli'] : AUTO_ORDER.filter(usable)) : [provider]
   const dirs = [...new Set((task.materials ?? []).map(m => path.dirname(m.path)))]
-  const call = p => askProvider(p, { cliPrompt: buildPrompt(task, 'cli'), apiPrompt: buildPrompt(task, 'paste'), dirs, files: PROVIDERS[p]?.kind === 'key' ? attachments(task) : [], keys, Anthropic, runners })
+  const call = (p, extra = '') => askProvider(p, { cliPrompt: buildPrompt(task, 'cli') + extra, apiPrompt: buildPrompt(task, 'paste') + extra, dirs, files: PROVIDERS[p]?.kind === 'key' ? attachments(task) : [], keys, Anthropic, runners })
   const errors = []
   for (const p of order) {
     try {
-      const out = await call(p)
-      return { task: applyPlan(task, normalizePlan(extractJSON(out)), p, now), provider: p, fallback: '' }
+      let plan = normalizePlan(extractJSON(await call(p)))
+      // 資料があるのに読まずに終わったら、1 回だけ頼み直す
+      if (skippedMaterials(plan, task)) plan = normalizePlan(extractJSON(await call(p, RETRY_NOTE)))
+      return { task: applyPlan(task, plan, p, now), provider: p, fallback: '' }
     } catch (e) {
       if (provider !== 'auto') throw e
       errors.push({ provider: p, message: e.message, code: e.code })
@@ -37,6 +39,10 @@ export async function makePlan(task, { provider = 'auto', keys = {}, Anthropic =
   const fallback = errors.length ? errors.map(e => `${PROVIDERS[e.provider]?.name ?? e.provider}：${e.message}`).join(' / ') : 'このPCで使える AI が見つかりませんでした'
   return { task: applyPlan(task, normalizePlan(rulePlan(task)), 'rules', now), provider: 'rules', fallback, code: errors[0]?.code ?? 'none', errors }
 }
+
+// 資料があるのに、「資料を開いて確かめる」だけの短いプランで終わったか。過去の課題10件で、10回に2〜4回起きた
+export const skippedMaterials = (plan, task) => (task.materials ?? []).length > 0 && (plan.steps ?? []).length <= 3 && plan.steps.every(s => s.kind === 'read' || s.kind === 'check')
+export const RETRY_NOTE = '\n\n# 頼み直し\n前の返事は、資料を読まずに「資料を開いて確かめる」だけで終わっていました。資料のファイルをすべて開いて問題を読み、その中身に合わせて分け直してください。\n'
 
 // AI を1つ選んで、文章を渡して返事を受け取る。CLI には資料の場所を教え、API には PDF を添付する
 export function askProvider(p, { cliPrompt, apiPrompt = cliPrompt, dirs = [], files = [], keys = {}, Anthropic = null, runners = {} } = {}) {
