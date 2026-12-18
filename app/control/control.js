@@ -64,6 +64,7 @@ function header(s) {
   $('#sync').title = s.lms.syncing ? '取り込み中…' : '課題を取り込む'
   $('#status').innerHTML = s.paused ? '<i class="off"></i>止めています' : s.waiting ? '<i class="wait"></i>AIの回答待ち' : '<i></i>見張り中'
   const n = []
+  if (s.newVersion) n.push(`<span class="notice glass">新しい版（${esc(s.newVersion)}）があります。<a data-act="open-download">ダウンロードのページを開く</a>　入れ直しても、設定と記録は残ります</span>`)
   if (!s.lms.setup && !s.notion.setup) n.push('<span class="notice glass">課題の取り込み元がまだありません。<a data-act="setup">はじめの設定</a>から登録してください</span>')
   else if (!s.lms.connected) n.push('<span class="notice glass">LMS は締切だけ取れています。<a data-act="lms-connect">連携する</a>と科目名・資料・提出状況も取れます</span>')
   if (s.notion.setup && s.notion.error) n.push(`<span class="notice glass bad">Notion：${esc(s.notion.error)}</span>`)
@@ -401,6 +402,9 @@ function settingsSheet(s) {
     <div class="row"><button data-act="try">ボードを試す</button><button data-act="board-theme" class="${bd.theme ? 'on' : ''}">季節と天気で変える：${bd.theme ? 'オン' : 'オフ'}</button></div>
     ${bd.theme ? `<p class="rule">いま：${esc(bd.label || '季節だけ')}${bd.place ? `（${esc(bd.place)}の天気）` : ''}${bd.error ? `　${esc(bd.error)}` : ''}</p>
     <div class="row"><input id="place" style="flex:1" placeholder="天気を見る場所（例：大岡山）" value="${esc(bd.place)}"><button data-act="save-place">保存</button></div>` : ''}` : ''}
+    <h3>試行の記録</h3>
+    <p class="rule">${s.trial.boardFrom && !s.trial.boardOn ? `いまは記録だけの週です。ボードは ${esc(s.trial.boardFrom.slice(0, 10))} から出ます。` : ''}記録はこのPCの中にだけあります。書き出すファイルには、質問の文章・課題名・ステップ名は入りません。${s.trial.code ? `参加者の番号：${esc(s.trial.code)}` : ''}</p>
+    <div class="row"><button data-act="trial-export">記録を書き出す</button></div>
     <h3>そのほか</h3>
     <div class="row"><button data-act="setup">はじめの設定を最初から</button><button data-act="redo">分解し直す</button><button data-act="lms-connect">${s.lms.connected ? 'LMS と連携し直す' : 'LMS と連携する'}</button><button data-act="quit">終了する</button></div>`
 }

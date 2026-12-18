@@ -147,7 +147,7 @@ function watchStep() {
       <li>「パッケージ化されていない拡張機能を読み込む」を押し、1 で表示した「extension」フォルダを選びます。</li>
       <li>ChatGPT・Claude・Gemini のページを開き直します。ここに「つながりました」と出れば完了です。</li>
     </ol>
-    <p class="su-note">拡張機能が見るのは「停止ボタンが出ているか」だけで、会話の中身は読みません。合図はこのパソコンの中のあいまにだけ送ります。${w.server ? `<br>${esc(w.server)}` : ''}</p>
+    <p class="su-note">拡張機能が見るのは「停止ボタンが出ているか」と、送った質問の文字数・添付の有無だけです。質問や返事の文章は送らず、残しません。合図はこのパソコンの中のあいまにだけ送ります。${w.server ? `<br>${esc(w.server)}` : ''}</p>
   </section>
   <section class="su-card wide"><div class="su-head"><b>Claude Code（Claude デスクトップの Code タブ・ターミナル）</b>${w.claudeCode ? ok('設定は要りません') : ng('まだ使われていません')}</div>
     <p class="su-note">Claude Code を使うと、自動で待ち時間が分かります。</p></section>

@@ -43,7 +43,7 @@ Notion から来たタスクのステップがすべて済むと、Notion のそ
 
 分解には、このPCで使えるものを自動で選ぶ（[steps/decompose/providers.mjs](steps/decompose/providers.mjs)）。先に月額プランや無料ログインで使えるもの（Claude Code・Codex CLI・Gemini CLI）を試す。次に API キー（Gemini・Claude・OpenAI の順）を試す。どれも使えなければ、決まった手順で分ける。Claude の API キーで使うときは `claude-opus-5-5` を使い、断られたときはサーバー側で別のモデルが続ける（[steps/decompose/anthropic-api.mjs](steps/decompose/anthropic-api.mjs)）。
 
-AI の待ち時間は3つの方法で見つける。Claude Code はセッションの状態ファイルを見て自動で分かる。ブラウザの ChatGPT・Claude・Gemini は、同梱の拡張機能（[extension/](extension/)）が見つける。拡張機能は停止ボタンの有無だけを見て、このPCの中のアプリ（127.0.0.1:47815）に合図を送る。アプリ版の ChatGPT・Claude は、送信したら ⌃⌥A を押してもらう（もう一度押すと返事が来た合図）。合図が届かないまま10分たつと、待ち時間を終わりにする。
+AI の待ち時間は3つの方法で見つける。Claude Code はセッションの状態ファイルを見て自動で分かる。ブラウザの ChatGPT・Claude・Gemini は、同梱の拡張機能（[extension/](extension/)）が見つける。拡張機能は停止ボタンの有無と、送った質問の文字数・添付の有無だけを見て（文章は送らず、残さない）、このPCの中のアプリ（127.0.0.1:47815）に合図を送る。アプリ版の ChatGPT・Claude は、送信したら ⌃⌥A を押してもらう（もう一度押すと返事が来た合図）。合図が届かないまま10分たつと、待ち時間を終わりにする。
 
 ## 操作ウインドウ（窓に貼った付箋）
 

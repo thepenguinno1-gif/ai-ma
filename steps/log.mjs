@@ -44,3 +44,55 @@ export function metrics(events, since = new Date(0)) {
     returnLagSec: median(lags),                                      // 戻りの遅れの中央値
   }
 }
+
+// ---------- 試行の記録の書き出し ----------
+// 参加者が出すファイルを作る。項目は下の表にあるものだけを写す（表にない項目は、あとから記録に足されても出ない）。
+// 課題名・ステップ名・科目名・資料の名前は入れない。課題の番号とセッションの番号は、通し番号に置き換える。
+// 質問の文字数は丸める。質問の文章は、もともと記録にない。
+const num = (lo, hi) => v => (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? Math.round(v) : undefined)
+const bool = v => (typeof v === 'boolean' ? v : undefined)
+const oneOf = (...list) => v => (list.includes(v) ? v : undefined)
+// 文字数は上から 2 桁に丸める（1234 → 1200）。100 未満は 10 の単位
+export const roundChars = v => { const n = num(0, 1e6)(v); if (n === undefined) return undefined; const u = n < 100 ? 10 : 10 ** (String(n).length - 2); return Math.round(n / u) * u }
+export const EXPORT_SITES = ['chatgpt', 'claude', 'gemini', 'claude-code', 'shortcut']
+const MIN = num(0, 6000), SEC = num(0, 864000)
+const KIND = oneOf('read', 'watch', 'write', 'solve', 'submit', 'check')
+const REF = { task: 'task', step: 'step' }
+export const EXPORT_FIELDS = {
+  submit: { session: 'session', via: oneOf('sessions', 'extension', 'shortcut'), chars: roundChars, attach: bool, board: bool },
+  arrival: { session: 'session', waitSec: SEC },
+  shown: { ...REF, estimateMin: MIN },
+  start: { ...REF, estimateMin: MIN },
+  done: { ...REF, estimateMin: MIN, actualSec: SEC, kind: KIND, duringWait: bool, manual: bool, via: oneOf('chat') },
+  dismiss: REF, timeout: REF, other: REF, pause: REF,
+  launch: { version: v => (/^\d+\.\d+\.\d+$/.test(v) ? v : undefined), platform: oneOf('darwin', 'win32', 'linux') },
+  quit: {},
+}
+
+export function exportEvents(events, { since = new Date(0), until = new Date(8.64e15) } = {}) {
+  const tasks = new Map(), sessions = new Map()
+  const taskNo = id => { if (!tasks.has(id)) tasks.set(id, `t${tasks.size + 1}`); return tasks.get(id) }
+  const sessionNo = e => {
+    const raw = String(e.session)
+    if (!sessions.has(raw)) {
+      const head = raw.split(':')[0]
+      const site = EXPORT_SITES.includes(head) ? head : (e.via === 'sessions' || !raw.includes(':')) ? 'claude-code' : 'other'
+      sessions.set(raw, `${site}:${sessions.size + 1}`)
+    }
+    return sessions.get(raw)
+  }
+  const out = []
+  for (const e of events) {
+    const fields = EXPORT_FIELDS[e.type]
+    const at = new Date(e.at)
+    if (!fields || isNaN(at) || at < since || at > until) continue
+    const row = { at: at.toISOString().slice(0, 19) + 'Z', type: e.type }
+    for (const [k, f] of Object.entries(fields)) {
+      if (e[k] == null) continue
+      const v = f === 'task' ? taskNo(String(e[k])) : f === 'session' ? sessionNo(e) : f === 'step' ? (/^s\d{1,3}$/.test(e[k]) ? e[k] : 's0') : f(e[k])
+      if (v !== undefined) row[k] = v
+    }
+    out.push(row)
+  }
+  return out
+}

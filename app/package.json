@@ -1,7 +1,7 @@
 {
   "name": "aima",
   "productName": "あいま",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "private": true,
   "description": "AIの回答待ちの合間に、大学の課題をキリのいいステップで進めるアプリ",
   "main": "main.js",

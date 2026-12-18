@@ -30,3 +30,46 @@ test('記録：壊れた行があっても、ほかの行は読む', async () =>
   assert.deepEqual(readEvents(pathm.join(dir, 'ない.jsonl')), [])
   fsm.rmSync(dir, { recursive: true, force: true })
 })
+
+test('書き出し：課題名・ステップ名・もとの番号は出ない。表にない項目も出ない', async () => {
+  const { exportEvents, roundChars } = await import('./log.mjs')
+  const at = s => new Date(Date.UTC(2027, 0, 12, 1, 0, s)).toISOString()
+  const ev = [
+    { at: at(0), type: 'submit', session: 'chatgpt:1234567', via: 'extension', chars: 1234, attach: true, board: false, text: '質問の文章' },
+    { at: at(1), type: 'shown', task: 'moodle:99@lms.example.ac.jp', step: 's2', estimateMin: 5 },
+    { at: at(40), type: 'arrival', session: 'chatgpt:1234567', waitSec: 40 },
+    { at: at(50), type: 'submit', session: '0b0c-uuid', via: 'sessions' },
+    { at: at(60), type: 'done', task: 'moodle:99@lms.example.ac.jp', step: 's2', estimateMin: 5, actualSec: 240, kind: 'solve', duringWait: true, taskTitle: '線形代数 レポート3', stepTitle: '問2を解く', backTo: 'Google Chrome' },
+    { at: at(61), type: 'done', task: 'notion:abc', step: '問2', manual: true, via: 'chat', kind: 'でたらめ' },
+    { at: at(62), type: 'notion-done', task: 'notion:abc' },
+    { at: at(63), type: 'なぞ', memo: 'x' },
+    { at: 'こわれた日付', type: 'submit' },
+  ]
+  const out = exportEvents(ev)
+  assert.deepEqual(out, [
+    { at: '2027-01-12T01:00:00Z', type: 'submit', session: 'chatgpt:1', via: 'extension', chars: 1200, attach: true, board: false },
+    { at: '2027-01-12T01:00:01Z', type: 'shown', task: 't1', step: 's2', estimateMin: 5 },
+    { at: '2027-01-12T01:00:40Z', type: 'arrival', session: 'chatgpt:1', waitSec: 40 },
+    { at: '2027-01-12T01:00:50Z', type: 'submit', session: 'claude-code:2', via: 'sessions' },
+    { at: '2027-01-12T01:01:00Z', type: 'done', task: 't1', step: 's2', estimateMin: 5, actualSec: 240, kind: 'solve', duringWait: true },
+    { at: '2027-01-12T01:01:01Z', type: 'done', task: 't2', step: 's0', manual: true, via: 'chat' },
+  ])
+  const text = JSON.stringify(out)
+  for (const w of ['線形代数', '問2', 'moodle', 'notion', '1234567', 'uuid', 'Chrome', '質問']) assert.ok(!text.includes(w), `「${w}」が出ている`)
+  assert.equal(roundChars(87), 90)
+  assert.equal(roundChars(15678), 16000)
+  assert.equal(roundChars('100'), undefined)
+  assert.equal(exportEvents(ev, { since: new Date(at(55)) }).length, 2)
+})
+
+test('書き出した記録でも、待ち時間を AI ごとに組にできる', async () => {
+  const { exportEvents } = await import('./log.mjs')
+  const { waitSamples } = await import('./wait/survival.mjs')
+  if (!waitSamples) return // 待ち時間を AI ごとに分ける変更が入る前は確かめない
+  const at = s => new Date(Date.UTC(2027, 0, 12, 1, 0, s)).toISOString()
+  const s = waitSamples(exportEvents([
+    { at: at(0), type: 'submit', session: 'claude:77', via: 'extension', chars: 2550 },
+    { at: at(30), type: 'arrival', session: 'claude:77', waitSec: 30 },
+  ]))
+  assert.deepEqual(s, [{ min: 0.5, site: 'claude', chars: 2600 }])
+})
