@@ -561,8 +561,21 @@ const TRIAL_IN = '送るもの：時刻、AI の種類、待った秒数、質�
 const TRIAL_OUT = '送らないもの：質問や返事の文章、課題名、ステップ名、科目名、資料、LMS や Notion のアドレスとトークン、名前やメールアドレス。'
 // 試行への参加を聞く。同意した人のアプリだけが、1 日 1 回、記録を自動で送る。答えは設定でいつでも替えられる
 async function trialConsent() {
+  // 参加している人には、やめるかどうかだけを聞く。閉じただけでは何も変えない
+  if (trialCfg().consent === true) {
+    const q = await dialog.showMessageBox(controlWin, {
+      type: 'question', buttons: ['このまま続ける', '参加をやめる'], defaultId: 0, cancelId: 0,
+      message: '試行への参加をやめますか',
+      detail: 'やめると、このあとの記録は送りません。すでに送った記録は残ります。消してほしいときは、参加者の番号を添えて試行の担当者に伝えてください。\nあとでもう一度参加することもできます。',
+    })
+    if (q.response !== 1) return true
+    lib.write('trial.json', { ...lib.read('trial.json', {}), consent: false, consentAt: new Date().toISOString() })
+    lib.logEvent('trial-leave')
+    refreshUi()
+    return false
+  }
   const r = await dialog.showMessageBox(controlWin, {
-    type: 'question', buttons: ['同意して参加する', '参加しない'], defaultId: 0, cancelId: 1,
+    type: 'question', buttons: ['同意して参加する', '参加しない', 'あとで決める'], defaultId: 0, cancelId: 2,
     message: 'あいまの試行に参加しますか',
     detail: [
       '参加すると、このアプリの使用の記録を 1 日 1 回、試行の担当者（開発メンバー 7 人）だけが見られる場所へ自動で送ります。',
@@ -574,6 +587,8 @@ async function trialConsent() {
       '参加は、設定の「試行の記録」でいつでもやめられます。送る中身は、同じ場所からファイルに保存して確かめられます。',
     ].join('\n'),
   })
+  // 「あとで決める」や Esc で閉じたときは、何も変えない（まだ答えていない人には、次に開いたときにもう一度聞く）
+  if (r.response === 2) return trialCfg().consent === true
   const consent = r.response === 0
   lib.write('trial.json', { ...lib.read('trial.json', {}), consent, consentAt: new Date().toISOString() })
   lib.logEvent(consent ? 'trial-join' : 'trial-leave')

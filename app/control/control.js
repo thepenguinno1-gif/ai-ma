@@ -404,7 +404,7 @@ function settingsSheet(s) {
     <div class="row"><input id="place" style="flex:1" placeholder="天気を見る場所（例：大岡山）" value="${esc(bd.place)}"><button data-act="save-place">保存</button></div>` : ''}` : ''}
     <h3>試行の記録</h3>
     <p class="rule">${s.trial.boardFrom && !s.trial.boardOn ? `いまは記録だけの週です。ボードは ${esc(s.trial.boardFrom.slice(0, 10))} から出ます。` : ''}${!s.trial.canSend ? '記録はこのPCの中にだけあります。' : s.trial.consent === true ? '試行に参加しています。記録を 1 日 1 回、自動で送ります。' : '試行には参加していません。記録は送りません。'}質問の文章・課題名・ステップ名は記録に入りません。${s.trial.code ? `参加者の番号：${esc(s.trial.code)}` : ''}${s.trial.sentAt ? `　前に送った日：${esc(s.trial.sentAt.slice(0, 10))}` : ''}${s.trial.consent === true && s.trial.sendError ? `　前の回は送れませんでした（${esc(s.trial.sendError)}）。次の回に送り直します。` : ''}</p>
-    <div class="row">${s.trial.canSend ? `<button data-act="trial-consent">${s.trial.consent === true ? '参加をやめる・確かめる' : '試行に参加する'}</button>` : ''}<button data-act="trial-export">${s.trial.canSend && s.trial.consent === true ? '中身を見る・今すぐ送る' : '記録を書き出す'}</button>${s.trial.survey ? '<button data-act="trial-survey">アンケートに答える</button>' : ''}</div>
+    <div class="row">${s.trial.canSend ? `<button data-act="trial-consent">${s.trial.consent === true ? '参加をやめる' : '試行に参加する'}</button>` : ''}<button data-act="trial-export">${s.trial.canSend && s.trial.consent === true ? '中身を見る・今すぐ送る' : '記録を書き出す'}</button>${s.trial.survey ? '<button data-act="trial-survey">アンケートに答える</button>' : ''}</div>
     <h3>そのほか</h3>
     <div class="row"><button data-act="setup">はじめの設定を最初から</button><button data-act="redo">分解し直す</button><button data-act="lms-connect">${s.lms.connected ? 'LMS と連携し直す' : 'LMS と連携する'}</button><button data-act="quit">終了する</button></div>`
 }
