@@ -25,7 +25,14 @@ git clone -q "https://github.com/$REPO.git" "$WORK/site" 2>/dev/null || { mkdir 
 git -C "$WORK/site" checkout -q -B main
 cp "$ROOT/site/index.html" "$ROOT/site/icon.png" "$WORK/site/"
 git -C "$WORK/site" add -A
-git -C "$WORK/site" commit -q -m "ダウンロードのページ（$VER）" || true
+# 作者は、このリポジトリに設定した公開用のアドレス（noreply）にする。PC 全体の設定のアドレスを公開に出さない
+NAME="$(git -C "$ROOT" config user.name || true)"
+MAIL="$(git -C "$ROOT" config user.email || true)"
+case "$MAIL" in
+  *@users.noreply.github.com) ;;
+  *) echo "このリポジトリの user.email が noreply のアドレスではありません。git config user.email で設定してから、やり直してください。" >&2; exit 1 ;;
+esac
+git -C "$WORK/site" -c user.name="${NAME:-aima}" -c user.email="$MAIL" commit -q -m "ダウンロードのページ（${VER}）" || true
 git -C "$WORK/site" push -q -u origin main
 
 # GitHub Pages を有効にする（すでに有効なら何もしない）
