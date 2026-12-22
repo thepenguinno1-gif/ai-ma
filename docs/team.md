@@ -56,6 +56,6 @@
 | --- | --- | --- |
 | G1 | `eval/` | 見本のデータの `events.jsonl` を分析のスクリプトに読ませる。アプリで操作すると記録が増える |
 | G2 | `steps/optimize/`・`steps/wait/`・`steps/decompose/` | まず `node --test steps/optimize/test.mjs` など。次にアプリで、ボードに出るステップや壁の「見通し」がどう変わるかを見る |
-| G3 | `app/`・`extension/`・`intake/` | アプリを起動して画面を確かめる。`cd app && npx electron . --selftest` で 29 項目の自己テスト |
+| G3 | `app/`・`extension/`・`intake/` | アプリを起動して画面を確かめる。`cd app && npx electron . --selftest` で 37 項目の自己テスト |
 
 自分の本物の課題で試すときは、`AIMA_HOME` を付けずに起動する（`~/.aima` を使う）。本物の記録に試しの操作が混ざるので、試すときは見本のデータを勧める。

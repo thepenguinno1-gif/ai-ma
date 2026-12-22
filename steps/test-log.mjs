@@ -73,3 +73,23 @@ test('書き出した記録でも、待ち時間を AI ごとに組にできる'
   ]))
   assert.deepEqual(s, [{ min: 0.5, site: 'claude', chars: 2600 }])
 })
+
+test('書き出し：待ち時間の過ごし方の答えは、決めた記号だけが出る', async () => {
+  const { exportEvents, ASK_CHOICES } = await import('./log.mjs')
+  const at = s => new Date(Date.UTC(2027, 0, 12, 1, 0, s)).toISOString()
+  const out = exportEvents([
+    { at: at(0), type: 'arrival', session: 'claude:1', waitSec: 90, idleSec: 75 },
+    { at: at(1), type: 'ask', waitSec: 90, idleSec: 75, memo: '余計なもの' },
+    { at: at(5), type: 'answer', choice: 'rest' },
+    { at: at(6), type: 'answer', choice: '自由に書いた文' },
+    { at: at(7), type: 'done', task: 'a', step: 's1', dueInH: -3.4, taskDone: true },
+  ])
+  assert.deepEqual(out.map(e => ({ ...e, at: undefined })), [
+    { at: undefined, type: 'arrival', session: 'claude:1', waitSec: 90, idleSec: 75 },
+    { at: undefined, type: 'ask', waitSec: 90, idleSec: 75 },
+    { at: undefined, type: 'answer', choice: 'rest' },
+    { at: undefined, type: 'answer' },
+    { at: undefined, type: 'done', task: 't1', step: 's1', dueInH: -3, taskDone: true },
+  ])
+  assert.equal(ASK_CHOICES.length, 5)
+})

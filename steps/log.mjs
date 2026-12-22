@@ -1,6 +1,7 @@
 // 評価のための記録。1行1件で ~/.aima/events.jsonl に足していく。人の行動は予測せず、起きたことだけを書く。
 //   shown（出した）/ start（始めた）/ done（完了）/ dismiss（自分で閉じた）/ timeout（無視されて消えた）/ other（別のを選んだ）
 //   submit（AIに送信した）/ arrival（回答が届いた）
+//   ask（待ち時間の過ごし方を聞いた）/ answer（その答え）
 import fs from 'node:fs'
 import path from 'node:path'
 import { DIR } from '../intake/store.mjs'
@@ -54,19 +55,25 @@ const bool = v => (typeof v === 'boolean' ? v : undefined)
 const oneOf = (...list) => v => (list.includes(v) ? v : undefined)
 // 文字数は上から 2 桁に丸める（1234 → 1200）。100 未満は 10 の単位
 export const roundChars = v => { const n = num(0, 1e6)(v); if (n === undefined) return undefined; const u = n < 100 ? 10 : 10 ** (String(n).length - 2); return Math.round(n / u) * u }
+// 待ち時間の過ごし方の質問の選択肢。順番と言葉は、1 週目も 2 週目も同じにする
+export const ASK_CHOICES = [['wait', '待っていた'], ['task', '課題・勉強'], ['work', 'ほかの作業'], ['rest', 'スマホ・動画'], ['away', '席を外した']]
+const ASK_KEYS = ASK_CHOICES.map(c => c[0])
 export const EXPORT_SITES = ['chatgpt', 'claude', 'gemini', 'claude-code', 'shortcut']
-const MIN = num(0, 6000), SEC = num(0, 864000)
+const MIN = num(0, 6000), SEC = num(0, 864000), HOURS = num(-9000, 9000)
 const KIND = oneOf('read', 'watch', 'write', 'solve', 'submit', 'check')
 const REF = { task: 'task', step: 'step' }
 export const EXPORT_FIELDS = {
   submit: { session: 'session', via: oneOf('sessions', 'extension', 'shortcut'), chars: roundChars, attach: bool, board: bool },
-  arrival: { session: 'session', waitSec: SEC },
-  shown: { ...REF, estimateMin: MIN },
-  start: { ...REF, estimateMin: MIN },
-  done: { ...REF, estimateMin: MIN, actualSec: SEC, kind: KIND, duringWait: bool, manual: bool, via: oneOf('chat') },
+  arrival: { session: 'session', waitSec: SEC, idleSec: SEC },
+  shown: { ...REF, estimateMin: MIN, dueInH: HOURS },
+  start: { ...REF, estimateMin: MIN, dueInH: HOURS },
+  done: { ...REF, estimateMin: MIN, actualSec: SEC, kind: KIND, duringWait: bool, manual: bool, via: oneOf('chat'), dueInH: HOURS, taskDone: bool },
+  ask: { waitSec: SEC, idleSec: SEC },
+  answer: { choice: oneOf(...ASK_KEYS, 'skip', 'none') },
   dismiss: REF, timeout: REF, other: REF, pause: REF,
   launch: { version: v => (/^\d+\.\d+\.\d+$/.test(v) ? v : undefined), platform: oneOf('darwin', 'win32', 'linux') },
   quit: {},
+  'trial-join': {}, 'trial-leave': {},
 }
 
 export function exportEvents(events, { since = new Date(0), until = new Date(8.64e15) } = {}) {

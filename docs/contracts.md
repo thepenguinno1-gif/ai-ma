@@ -54,20 +54,25 @@
 | `type` | ほかの項目 | いつ |
 | --- | --- | --- |
 | `submit` | `session`・`via`（`sessions`・`extension`・`shortcut`）・`chars`・`attach`・`board` | AI に送信した（待ちの始まり） |
-| `arrival` | `session`・`waitSec` | AI の返事が届いた（待ちの終わり） |
-| `shown` | `task`・`step`・`estimateMin` | ボードにステップを出した |
-| `start` | `task`・`step`・`estimateMin` | 「始める」を押した |
-| `done` | `task`・`step`・`estimateMin`・`actualSec`・`kind`・`duringWait`・`manual`・`taskTitle`・`stepTitle` | ステップを済ませた |
+| `arrival` | `session`・`waitSec`・`idleSec` | AI の返事が届いた（待ちの終わり） |
+| `shown` | `task`・`step`・`estimateMin`・`dueInH` | ボードにステップを出した |
+| `start` | `task`・`step`・`estimateMin`・`dueInH` | 「始める」を押した |
+| `done` | `task`・`step`・`estimateMin`・`actualSec`・`kind`・`duringWait`・`manual`・`taskTitle`・`stepTitle`・`dueInH`・`taskDone` | ステップを済ませた |
 | `dismiss`・`timeout`・`other`・`pause` | `task`・`step` | 閉じた・無視されて消えた・別のを選んだ・中断した |
+| `ask` | `waitSec`・`idleSec` | 返事が届いたときに、待ち時間の過ごし方を聞いた（試行のときだけ） |
+| `answer` | `choice`（`wait`・`task`・`work`・`rest`・`away`・`skip`・`none`） | その答え。`skip` は ✕ を押した、`none` は押さずに消えた |
+| `trial-join`・`trial-leave` | なし | 試行への参加に同意した・やめた |
 | `launch`・`quit` | `version`・`platform`（`launch` だけ） | アプリを起動した・終了した |
 
 `session` は「AI の名前:番号」の形。AI の名前は `chatgpt`・`claude`・`gemini`（拡張機能）、`claude-code`、`shortcut`。2026-12 より前の記録では、Claude Code の `session` に頭の `claude-code:` がない。
 
 `chars` は質問の文字数、`attach` は添付の有無。拡張機能がページの中で数え、数だけを渡す。質問や返事の文章は記録に入らない。数えられなかったとき（ショートカット、Claude Code、送る操作を拾えなかったとき）は項目ごとない。`board` は試行のときだけ入り、`false` は「記録だけの週」でボードを出さなかった送信。
 
+`idleSec` は、キーボードとマウスに最後に触れてからの秒数。何を操作したかは見ない。`dueInH` は締切までの時間（時間の単位。過ぎていれば負）、`taskDone` はその課題のステップが全部済んだか。課題を締切のどれくらい前に終えたかを見るために残す。
+
 ### 試行で出してもらう記録
 
-参加者は、設定の「記録を書き出す」でファイル（`aima-trial-<番号>.json`）を作り、自分で提出する。アプリからはどこにも送らない。作るのは `steps/log.mjs` の `exportEvents`。
+試行版を初めて開いたときに、参加するかを聞く。同意した人のアプリだけが、1 日 1 回、受け口（`app/trial.json` の `uploadUrl`）へ自動で送る。同意していない人の記録は送らない。受け口がないときは「記録を書き出す」になり、ファイル（`aima-trial-<番号>.json`）に保存するだけになる。集め方は [trial-collect.md](trial-collect.md)。作るのは `steps/log.mjs` の `exportEvents`、送るのは `intake/trial-send.mjs` の `sendTrial`。
 
 ファイルの形は `{ format: 'aima-trial-1', code, app, platform, boardFrom, exportedAt, events }`。`code` は参加者の番号（でたらめな 6 文字。アンケートと結ぶためだけに使う）。`events` は上の表の記録から、次のように作る。
 

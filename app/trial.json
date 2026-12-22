@@ -1,1 +1,6 @@
-{ "boardFrom": null }
+{
+  "boardFrom": null,
+  "ask": false,
+  "uploadUrl": null,
+  "surveyUrl": null
+}

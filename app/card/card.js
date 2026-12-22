@@ -277,7 +277,7 @@ function frame(now) {
   draw()
   if (state?.mode === 'doing') $('#timer').textContent = clock((Date.now() - state.startedAt) / 1000)
   // 提案中は、残り時間を下の細い線で示す。カーソルが乗っている間は止める
-  if (state?.mode === 'offer' && offerMs) {
+  if ((state?.mode === 'offer' || state?.mode === 'ask') && offerMs) {
     if (hovering || drag) offerUntil += dt * 1000
     const left = Math.max(0, offerUntil - Date.now())
     $('#bar').style.transform = `scaleX(${left / offerMs})`
@@ -302,7 +302,15 @@ function render(s) {
   document.querySelector('#prog i').style.width = s.stepTotal ? `${(s.stepDone / s.stepTotal) * 100}%` : '0'
   $('#title').textContent = s.title
   const est = s.estimateMin ? `約 <b>${s.estimateMin} 分</b>` : ''
-  if (s.mode === 'offer') {
+  $('#btns').classList.toggle('pick', s.mode === 'ask')
+  document.body.classList.toggle('asking', s.mode === 'ask')
+  if (s.mode === 'ask') {
+    // 待ち時間の過ごし方の質問。押さなければ、線が尽きたところで消える
+    $('#meta').innerHTML = '評価のための質問です。押すだけで終わります'
+    $('#btns').innerHTML = s.choices.map(([k, l]) => `<button data-act="ans:${esc(k)}">${esc(l)}</button>`).join('') + '<button class="x" data-act="dismiss" aria-label="答えない">✕</button>'
+    offerMs = s.offerMs
+    offerUntil = Date.now() + s.offerMs
+  } else if (s.mode === 'offer') {
     $('#meta').innerHTML = [est, s.doneWhen ? `区切り：${esc(s.doneWhen)}` : ''].filter(Boolean).join('　')
     $('#btns').innerHTML = `<button class="go" data-act="start">${s.chat ? '始める＋AI' : '始める'}</button>${s.hasOther ? '<button data-act="other">別の</button>' : ''}<button class="x" data-act="dismiss" aria-label="閉じる">✕</button>`
     offerMs = s.offerMs

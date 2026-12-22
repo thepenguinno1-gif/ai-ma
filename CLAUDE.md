@@ -22,7 +22,7 @@
 - `eval/`：評価と分析（G1）。`sim/`：選び方のシミュレーション（G2）
 - `app/`：Electron。`main.js` が全体をつなぐ。`card/` はボード、`control/` は付箋の壁とはじめの設定、`shared/scene.js` は窓の外の景色
 - `extension/`：ブラウザの ChatGPT・Claude・Gemini の待ち時間を知らせる拡張機能
-- `docs/`：配り方（`share.md`）、入れ方（`install.md`）、選び方の式（`selection.md`）、引き継ぎ（`handoff.md`）、これからの見通し（`roadmap.md`）、待ち時間と競合の調査（`research/`）、中間発表の資料（`presentation/`）
+- `docs/`：配り方（`share.md`）、試行の記録の集め方（`trial-collect.md`）、入れ方（`install.md`）、選び方の式（`selection.md`）、引き継ぎ（`handoff.md`）、これからの見通し（`roadmap.md`）、待ち時間と競合の調査（`research/`）、中間発表の資料（`presentation/`）
 - `site/`：ダウンロードのページ
 
 
@@ -30,7 +30,7 @@
 
 ```bash
 cd app && npm install && npm start          # 起動
-cd app && npx electron . --selftest         # 自己テスト（29項目。ボードの動きも見る）
+cd app && npx electron . --selftest         # 自己テスト（37項目。ボードの動きも見る）
 cd intake && node test.mjs                  # 取り込みのテスト
 cd steps && node test.mjs                   # 分解・選び方のテスト
 cd app && npm run dist                      # Mac 用の dmg（dist/）
