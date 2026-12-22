@@ -41,6 +41,9 @@ body.dark #prog{background:rgba(255,255,255,.14)}
 #meta{font-size:12px;color:var(--ink2);line-height:1.6;margin:0 0 12px}
 #meta b{color:var(--ink);font-weight:600}
 .btns{display:flex;gap:8px}
+.btns.pick{flex-wrap:wrap;gap:6px}
+.btns.pick button{padding:7px 11px}
+body.asking #parent,body.asking #prog{display:none}
 button{font:inherit;font-size:13px;border-radius:999px;border:1px solid var(--edge);background:var(--chip);color:var(--ink);padding:8px 13px;cursor:pointer;transition:background .15s,transform .15s}
 button:hover{background:rgba(255,255,255,.8)}
 body.dark button:hover{background:rgba(255,255,255,.2)}

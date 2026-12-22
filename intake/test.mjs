@@ -476,3 +476,26 @@ test('新しい版の知らせ：版を比べる。読めない版やつなが�
   assert.equal(await latestVersion('0.1.6', async () => ({ ok: false })), '')
   assert.equal(await latestVersion('0.1.6', async () => { throw new Error('fetch failed') }), '')
 })
+
+test('試行の記録を送る：https にだけ送り、受け口が ok と返したときだけ成功にする', async () => {
+  const { sendTrial, sendable } = await import('./trial-send.mjs')
+  const http = await import('node:http')
+  assert.equal(sendable('https://script.example.com/x'), true)
+  assert.equal(sendable('http://example.com/x'), false)
+  assert.equal(sendable(null), false)
+  let got = null
+  const srv = http.createServer((req, res) => {
+    let body = ''
+    req.on('data', d => { body += d })
+    req.on('end', () => { got = body; res.writeHead(req.url === '/ng' ? 500 : 200, { 'content-type': 'application/json' }); res.end(req.url === '/html' ? '<html>ログイン</html>' : '{"ok":true}') })
+  })
+  await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  const base = `http://127.0.0.1:${srv.address().port}`
+  try {
+    assert.deepEqual(await sendTrial(`${base}/ok`, { format: 'aima-trial-1', events: [] }), { ok: true })
+    assert.deepEqual(JSON.parse(got), { format: 'aima-trial-1', events: [] })
+    assert.equal((await sendTrial(`${base}/ng`, {})).ok, false)
+    assert.equal((await sendTrial(`${base}/html`, {})).ok, false)
+    assert.equal((await sendTrial('http://example.com/x', {})).ok, false)
+  } finally { srv.close() }
+})

@@ -1,6 +1,6 @@
 // あいま：AIの回答待ちの合間に、大学の課題をキリのいいステップで進めるアプリ（Electron の本体）。
 // Claude に送信した瞬間、画面の右上にボードを1枚ぶら下げる。押さなければ消える。常に出しておく表示は持たない。
-const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, shell, dialog, globalShortcut } = require('electron')
+const { app, BrowserWindow, screen, ipcMain, Menu, Tray, nativeImage, shell, dialog, globalShortcut, powerMonitor } = require('electron')
 const http = require('node:http')
 const crypto = require('node:crypto')
 const fs = require('node:fs')
@@ -77,8 +77,8 @@ const timers = []
 let lib = null
 async function load() {
   if (!lib) {
-    const [store, plan, logm, run, ws, add, cli, look, wx, nt, setup, net, upd] = await Promise.all(['intake/store.mjs', 'steps/plan.mjs', 'steps/log.mjs', 'intake/run.mjs', 'intake/moodle-ws.mjs', 'intake/add.mjs', 'steps/claude-cli.mjs', 'steps/outlook.mjs', 'intake/weather.mjs', 'intake/notion.mjs', 'intake/setup-core.mjs', 'intake/net.mjs', 'intake/update.mjs'].map(mod))
-    lib = { ...store, ...plan, ...logm, ...run, ...ws, ...add, ...cli, ...look, weather: wx, notionAppUrl: nt.notionAppUrl, setNotionDone: nt.setNotionDone, createNotion: nt.createNotion, setup, netMessage: net.netMessage, update: upd }
+    const [store, plan, logm, run, ws, add, cli, look, wx, nt, setup, net, upd, ts] = await Promise.all(['intake/store.mjs', 'steps/plan.mjs', 'steps/log.mjs', 'intake/run.mjs', 'intake/moodle-ws.mjs', 'intake/add.mjs', 'steps/claude-cli.mjs', 'steps/outlook.mjs', 'intake/weather.mjs', 'intake/notion.mjs', 'intake/setup-core.mjs', 'intake/net.mjs', 'intake/update.mjs', 'intake/trial-send.mjs'].map(mod))
+    lib = { ...store, ...plan, ...logm, ...run, ...ws, ...add, ...cli, ...look, weather: wx, notionAppUrl: nt.notionAppUrl, setNotionDone: nt.setNotionDone, createNotion: nt.createNotion, setup, netMessage: net.netMessage, update: upd, sendTrial: ts.sendTrial, sendable: ts.sendable }
   }
   return lib
 }
@@ -138,6 +138,8 @@ async function refreshWeather() {
 const boardTheme = () => lib.weather.boardTheme({ enabled: boardCfg().theme !== false, wx: weatherState.wx })
 
 function cardPayload(tasks) {
+  // 待ち時間の過ごし方の質問。課題は載せず、選択肢だけを出す
+  if (shown?.mode === 'ask') return { mode: 'ask', arrived: false, reason: '', course: 'あいま', task: '', hue: 205, stepNo: 0, stepTotal: 0, stepDone: 0, title: '待ち時間は何をしていましたか', estimateMin: null, doneWhen: '', startedAt: Date.now(), hasOther: false, offerMs: ASK_MS, theme: boardTheme(), pinned: false, chat: false, choices: lib.ASK_CHOICES }
   const task = tasks.find(t => t.id === shown.taskId)
   const step = task?.steps?.find(s => s.id === shown.stepId)
   if (!step) return null
@@ -190,7 +192,7 @@ function offer() {
   const pick = calc(tasksNow()).rank[0]
   if (!pick) return false
   shown = { taskId: pick.task.id, stepId: pick.step.id, mode: pick.step.status === 'doing' ? 'doing' : 'offer', reason: pick.reason }
-  if (shown.mode === 'offer') lib.logEvent('shown', { task: pick.task.id, step: pick.step.id, estimateMin: pick.step.estimateMin })
+  if (shown.mode === 'offer') lib.logEvent('shown', { task: pick.task.id, step: pick.step.id, estimateMin: pick.step.estimateMin, dueInH: dueInH(pick.task) })
   showCard()
   refreshUi()
   return true
@@ -294,6 +296,7 @@ function cardAct(name) {
 }
 function cardActInner(name) {
   if (!shown) return
+  if (shown.mode === 'ask') return askAnswer(name)
   const tasks = tasksNow()
   const task = tasks.find(t => t.id === shown.taskId)
   const step = task?.steps?.find(s => s.id === shown.stepId)
@@ -303,7 +306,8 @@ function cardActInner(name) {
     const remembered = rememberReturn(`${task.id}#${step.id}`)
     lib.startStep(task, step.id)
     save(tasks)
-    lib.logEvent('start', { ...ref, estimateMin: step.estimateMin })
+    lib.logEvent('start', { ...ref, estimateMin: step.estimateMin, dueInH: dueInH(task) })
+    if (waiting) waiting.started = true
     lastTaskId = task.id
     shown.mode = 'doing'
     if (task.chatOn && !SELFTEST) hideCard()
@@ -316,7 +320,7 @@ function cardActInner(name) {
     save(tasks)
     reflectNotionDone(task.id)
     const backTo = goBack(`${task.id}#${step.id}`)
-    lib.logEvent('done', { ...ref, backTo, taskTitle: task.title, stepTitle: s.title, estimateMin: s.estimateMin, actualSec: s.actualSec ?? null, kind: s.kind, duringWait: !!waiting })
+    lib.logEvent('done', { ...ref, backTo, taskTitle: task.title, stepTitle: s.title, estimateMin: s.estimateMin, actualSec: s.actualSec ?? null, kind: s.kind, duringWait: !!waiting, ...doneExtra(task) })
     hideCard()
     // 提出や投稿のステップを終えたら、少し置いて LMS を見に行き、ほかのステップにも印を付ける
     if (s.kind === 'submit' || /提出|投稿/.test(s.title)) setTimeout(sync, 20_000)
@@ -539,7 +543,9 @@ async function checkUpdate() { const v = await lib.update.latestVersion(app.getV
 // app/trial.json の boardFrom（日時）より前は「記録だけの週」で、送信してもボードを出さない。null ならいつも出す。
 // ~/.aima/trial.json に同じ項目を書くと、そちらを使う。参加者の番号（code）もそこに置く。
 const trialCfg = () => ({ ...require('./trial.json'), ...lib.read('trial.json', {}) })
-const boardOn = (now = new Date()) => { const d = new Date(trialCfg().boardFrom ?? 0); return isNaN(d) || now >= d }
+// 試行に参加しているか。送り先が決まっている版では、同意した人だけを参加者として扱う
+const joined = () => { const t = trialCfg(); return !lib.sendable(t.uploadUrl) || t.consent === true }
+const boardOn = (now = new Date()) => { const d = new Date(trialCfg().boardFrom ?? 0); return !joined() || isNaN(d) || now >= d }
 // 参加者の番号。名前やメールアドレスとは関係のない、でたらめな 6 文字。アンケートと記録を結ぶためだけに使う
 function trialCode() {
   const t = lib.read('trial.json', {})
@@ -551,32 +557,106 @@ function trialExport() {
   const events = lib.exportEvents(lib.readEvents())
   return { format: 'aima-trial-1', code: trialCode(), app: app.getVersion(), platform: process.platform, boardFrom: trialCfg().boardFrom ?? null, exportedAt: new Date().toISOString().slice(0, 19) + 'Z', events }
 }
-// 書き出す前に、何が入って何が入らないかを見せる。保存するだけで、どこにも送らない
+const TRIAL_IN = '送るもの：時刻、AI の種類、待った秒数、質問の文字数（丸めた数）と添付の有無、ステップの見積もりとかかった時間、締切までの時間、ボードで押したボタン、待ち時間の過ごし方の答え、キーボードやマウスに触れていなかった秒数、アプリの起動と終了。'
+const TRIAL_OUT = '送らないもの：質問や返事の文章、課題名、ステップ名、科目名、資料、LMS や Notion のアドレスとトークン、名前やメールアドレス。'
+// 試行への参加を聞く。同意した人のアプリだけが、1 日 1 回、記録を自動で送る。答えは設定でいつでも替えられる
+async function trialConsent() {
+  const r = await dialog.showMessageBox(controlWin, {
+    type: 'question', buttons: ['同意して参加する', '参加しない'], defaultId: 0, cancelId: 1,
+    message: 'あいまの試行に参加しますか',
+    detail: [
+      '参加すると、このアプリの使用の記録を 1 日 1 回、試行の担当者（開発メンバー 7 人）だけが見られる場所へ自動で送ります。',
+      '',
+      TRIAL_IN,
+      TRIAL_OUT,
+      '',
+      '記録には、名前の代わりにでたらめな 6 文字の番号が付きます。返事が届いたときに、待ち時間の過ごし方を 1 日に数回聞きます（答えなくてもかまいません）。',
+      '参加は、設定の「試行の記録」でいつでもやめられます。送る中身は、同じ場所からファイルに保存して確かめられます。',
+    ].join('\n'),
+  })
+  const consent = r.response === 0
+  lib.write('trial.json', { ...lib.read('trial.json', {}), consent, consentAt: new Date().toISOString() })
+  lib.logEvent(consent ? 'trial-join' : 'trial-leave')
+  refreshUi()
+  if (consent) trialAutoSend(true)
+  return consent
+}
+// 自動で送る。同意していて、前に送ってから 20 時間たっていれば、今ある記録をまとめて送る。
+// 毎回、決めた項目だけを写した全部を送る（受け口では、番号ごとにいちばん新しいファイルを使う）。失敗したら次の回に送り直す
+const SEND_EVERY_MS = 20 * 3600e3
+async function trialAutoSend(force = false) {
+  const t = trialCfg()
+  if (!lib.sendable(t.uploadUrl) || t.consent !== true) return { ok: false, skipped: true }
+  if (!force && t.lastSentAt && Date.now() - new Date(t.lastSentAt) < SEND_EVERY_MS) return { ok: false, skipped: true }
+  const data = trialExport()
+  if (!data.events.length) return { ok: false, skipped: true }
+  const res = await lib.sendTrial(t.uploadUrl, data)
+  lib.write('trial.json', { ...lib.read('trial.json', {}), ...(res.ok ? { lastSentAt: new Date().toISOString(), sendError: '' } : { sendError: res.error }) })
+  refreshUi()
+  return res
+}
+
+// 出す前に、何が入って何が入らないかを見せる。ここから送るのは「送る」を押したときだけ
 async function trialSave() {
   const data = trialExport()
+  const url = trialCfg().uploadUrl
+  const canSend = lib.sendable(url) && trialCfg().consent === true
   const n = t => data.events.filter(e => e.type === t).length
   const day = iso => iso?.slice(0, 10) ?? '–'
   const r = await dialog.showMessageBox(controlWin, {
-    type: 'info', buttons: ['ファイルに保存する', 'やめる'], defaultId: 0, cancelId: 1,
-    message: `試行の記録を書き出します（${data.events.length} 件）`,
+    type: 'info', buttons: canSend ? ['送る', 'ファイルに保存する', 'やめる'] : ['ファイルに保存する', 'やめる'], defaultId: 0, cancelId: canSend ? 2 : 1,
+    message: `試行の記録を${canSend ? '送ります' : '書き出します'}（${data.events.length} 件）`,
     detail: [
       `参加者の番号：${data.code}`,
       `期間：${day(data.events[0]?.at)} 〜 ${day(data.events.at(-1)?.at)}`,
       `AI に送信 ${n('submit')} 回・ボードを出した ${n('shown')} 回・始めた ${n('start')} 回・済ませた ${n('done')} 回`,
       '',
-      '入るもの：時刻、AI の種類、待った秒数、質問の文字数（丸めた数）と添付の有無、ステップの見積もりとかかった時間、ボードで押したボタン。',
-      '入らないもの：質問や返事の文章、課題名、ステップ名、科目名、資料、LMS や Notion のアドレスとトークン、名前やメールアドレス。',
+      TRIAL_IN,
+      TRIAL_OUT,
       '',
-      'ファイルは保存するだけで、アプリからはどこにも送りません。保存したファイルはメモ帳などで開いて中身を確かめられます。',
+      canSend ? '「送る」を押すと、この内容を今すぐ試行の担当者の受け口に送ります。「ファイルに保存する」で中身を確かめることもできます。' : 'ファイルは保存するだけで、アプリからはどこにも送りません。保存したファイルはメモ帳などで開いて中身を確かめられます。',
     ].join('\n'),
   })
-  if (r.response !== 0) return { ok: false }
+  if (canSend && r.response === 0) {
+    const res = await lib.sendTrial(url, data)
+    if (res.ok) lib.write('trial.json', { ...lib.read('trial.json', {}), lastSentAt: new Date().toISOString(), sendError: '' })
+    await dialog.showMessageBox(controlWin, res.ok ? { type: 'info', message: '記録を送りました', detail: `参加者の番号：${data.code}\nアンケートでこの番号を聞かれたら、これを入れてください。` } : { type: 'warning', message: '送れませんでした', detail: `${res.error}\n時間をおいてもう一度試すか、「ファイルに保存する」で作ったファイルを担当者に渡してください。` })
+    refreshUi()
+    return res
+  }
+  if (r.response !== (canSend ? 1 : 0)) return { ok: false }
   const f = await dialog.showSaveDialog(controlWin, { title: '試行の記録を保存する', defaultPath: path.join(app.getPath('downloads'), `aima-trial-${data.code}.json`), filters: [{ name: 'JSON', extensions: ['json'] }] })
   if (f.canceled || !f.filePath) return { ok: false }
   fs.writeFileSync(f.filePath, JSON.stringify(data, null, 1))
   shell.showItemInFolder(f.filePath)
   return { ok: true, file: f.filePath }
 }
+
+// ---------- 待ち時間の過ごし方の質問（試行） ----------
+// 返事が届いたときに、ときどき「いまの待ち時間は何をしていましたか」と聞く。1 週目も 2 週目も同じ条件で聞く。
+// 聞くのは 30 秒以上の待ちだけ。1 日 ASK_PER_DAY 回まで、前の質問から ASK_GAP_MIN 分あける。押さなければ消える。
+const ASK_MS = 15_000, ASK_MIN_WAIT_SEC = 30, ASK_PER_DAY = 4, ASK_GAP_MIN = 20
+const idleNow = () => { try { return Math.max(0, Math.round(powerMonitor.getSystemIdleTime())) } catch { return null } }
+function askMaybe(waitSec, idleSec, now = new Date()) {
+  if (!trialCfg().ask || !joined() || paused || waitSec < (trialCfg().askMinWaitSec ?? ASK_MIN_WAIT_SEC) || chatWorking()) return false
+  const asks = lib.readEvents().filter(e => e.type === 'ask').map(e => new Date(e.at))
+  const day = d => d.toLocaleDateString('sv')
+  if (asks.filter(d => day(d) === day(now)).length >= ASK_PER_DAY) return false
+  if (asks.length && now - asks.at(-1) < ASK_GAP_MIN * 60e3) return false
+  shown = { mode: 'ask' }
+  lib.logEvent('ask', { waitSec, ...(idleSec != null && { idleSec }) })
+  showCard()
+  return true
+}
+// 答え：選択肢のどれか、skip（✕ を押した）、none（押さずに消えた）
+function askAnswer(name) {
+  const choice = name.startsWith('ans:') && lib.ASK_CHOICES.some(c => c[0] === name.slice(4)) ? name.slice(4) : name === 'dismiss' ? 'skip' : 'none'
+  lib.logEvent('answer', { choice })
+  hideCard()
+}
+// 締切までの時間（時間の単位）と、課題のステップが全部済んだか。課題を早く終えられたかを見るために残す
+const dueInH = task => { const d = new Date(task?.due); return isNaN(d) ? undefined : Math.round((d - Date.now()) / 3600e3) }
+const doneExtra = task => ({ dueInH: dueInH(task), taskDone: (task.steps ?? []).every(s => s.status === 'done') })
 
 // ---------- AIの状態 ----------
 function onEvent(ev) {
@@ -590,13 +670,20 @@ function onEvent(ev) {
     lib.logEvent('submit', { session: waiting.label, via, ...(ev.chars != null && { chars: ev.chars }), ...(ev.attach != null && { attach: ev.attach }), ...(trialCfg().boardFrom && { board }) })
     rememberChatApp()
     // 試行の「記録だけの週」は、記録だけ取ってボードは出さない
+    if (shown?.mode === 'ask') askAnswer('none')   // 答える前に次の送信が来たら、質問はしまう
     if (board && !shown && !chatWorking()) offer()
   } else if (ev.type === 'complete') {
     if (!waiting || (ev.sessionId && waiting.sessionId && ev.sessionId !== waiting.sessionId)) return
-    lib.logEvent('arrival', { session: waiting.label, waitSec: Math.round((Date.now() - waiting.at) / 1000) })
+    const waitSec = Math.round((Date.now() - waiting.at) / 1000)
+    // idleSec：キーボードとマウスに最後に触れてからの秒数。何を操作したかは見ない
+    const idleSec = idleNow()
+    lib.logEvent('arrival', { session: waiting.label, waitSec, ...(idleSec != null && { idleSec }) })
+    const started = !!waiting.started
     waiting = null
     if (shown?.mode === 'offer') cardAct('timeout')          // 始めていない提案は、回答が届いたらしまう
-    else if (shown) { shown.arrived = true; showCard('card:nudge') } // 進行中なら、揺らして知らせる
+    else if (shown && shown.mode !== 'ask') { shown.arrived = true; showCard('card:nudge') } // 進行中なら、揺らして知らせる
+    // この待ちの間にステップを始めていなければ、何をしていたかを聞く（試行のときだけ）
+    if (!started && !shown) askMaybe(waitSec, idleSec)
   }
   refreshUi()
 }
@@ -781,7 +868,7 @@ function chatAct(name) {
   if (name === 'done' && s) {
     lib.finishStep(t, s.id)
     save(tasks)
-    lib.logEvent('done', { task: t.id, step: s.id, taskTitle: t.title, stepTitle: s.title, estimateMin: s.estimateMin, actualSec: s.actualSec ?? null, kind: s.kind, duringWait: false, manual: true, via: 'chat' })
+    lib.logEvent('done', { task: t.id, step: s.id, taskTitle: t.title, stepTitle: s.title, estimateMin: s.estimateMin, actualSec: s.actualSec ?? null, kind: s.kind, duringWait: false, manual: true, via: 'chat', ...doneExtra(t) })
     if (shown?.taskId === t.id && shown?.stepId === s.id) hideCard()
     reflectNotionDone(t.id)
     refreshUi()
@@ -909,7 +996,7 @@ function uiState() {
     needsSetup: (c => !c.setupDone && !c.moodle?.calendarUrl && !c.notion?.token)(lib.read('config.json', {})),
     metrics: lib.metrics(c.events, since),
     newVersion,
-    trial: (() => { const t = trialCfg(); return { code: t.code ?? '', boardFrom: t.boardFrom ?? null, boardOn: boardOn(now) } })(),
+    trial: (() => { const t = trialCfg(); return { code: t.code ?? '', boardFrom: t.boardFrom ?? null, boardOn: boardOn(now), canSend: lib.sendable(t.uploadUrl), consent: t.consent ?? null, survey: lib.sendable(t.surveyUrl), sentAt: t.lastSentAt ?? '', sendError: t.sendError ?? '' } })(),
     theme: boardTheme(),
     done: doneLog(c.events, now),
     board: (() => { const b = boardCfg(); return { theme: b.theme !== false, place: b.place?.name ?? '', label: boardTheme()?.label ?? '', error: weatherState.error } })(),
@@ -962,7 +1049,7 @@ async function uiActInner(name, arg) {
   else if (name === 'toggle' && task) {
     const s = (task.steps ?? []).find(s => s.id === arg.step)
     if (!s) return refreshUi()   // 分け直しなどで、もうないステップ
-    if (s.status === 'done') { s.status = 'todo'; s.doneAt = undefined } else { lib.finishStep(task, s.id); lib.logEvent('done', { task: task.id, step: s.id, taskTitle: task.title, stepTitle: s.title, estimateMin: s.estimateMin, actualSec: s.actualSec ?? null, kind: s.kind, duringWait: false, manual: true }) }
+    if (s.status === 'done') { s.status = 'todo'; s.doneAt = undefined } else { lib.finishStep(task, s.id); lib.logEvent('done', { task: task.id, step: s.id, taskTitle: task.title, stepTitle: s.title, estimateMin: s.estimateMin, actualSec: s.actualSec ?? null, kind: s.kind, duringWait: false, manual: true, ...doneExtra(task) }) }
     save(tasks)
     reflectNotionDone(task.id)
   } else if (name === 'input' && task) {
@@ -984,6 +1071,8 @@ async function uiActInner(name, arg) {
   }
   else if (name === 'board-reset') reattachBoard()
   else if (name === 'trial-export') { await trialSave(); return }
+  else if (name === 'trial-consent') { await trialConsent(); return }
+  else if (name === 'trial-survey') { const u = trialCfg().surveyUrl; if (lib.sendable(u)) openLink(String(u).replaceAll('{code}', trialCode())); return }
   else if (name === 'open-download') { openLink(lib.update.DOWNLOAD_PAGE); return }
   else if (name === 'capacity') {
     // 1日に課題へ使えるまとまった時間（平日・休日）。見通しの計算に使う
@@ -1032,7 +1121,12 @@ function showControl() {
   controlWin.on('move', remember)
   controlWin.setMenuBarVisibility(false)
   controlWin.loadFile(path.join(__dirname, 'control', 'index.html'))
-  controlWin.once('ready-to-show', () => controlWin.show())
+  controlWin.once('ready-to-show', () => {
+    controlWin.show()
+    // 送り先が決まっている試行版で、まだ答えていない人には、参加するかを 1 回聞く
+    const t = trialCfg()
+    if (!SELFTEST && !SHOT && lib.sendable(t.uploadUrl) && t.consent == null && lib.read('config.json', {}).setupDone) setTimeout(() => trialConsent().catch(() => {}), 800)
+  })
   controlWin.on('close', e => {
     if (quitting) return
     e.preventDefault()
@@ -1166,6 +1260,8 @@ app.whenReady().then(async () => {
   refreshWeather()
   timers.push(setInterval(refreshWeather, 30 * 60e3))
   if (!SELFTEST && !SHOT) { checkUpdate(); timers.push(setInterval(checkUpdate, 24 * 3600e3)) }
+  // 試行：同意した人の記録を、起動の少しあとと 3 時間ごとに見て、前に送ってから 20 時間たっていれば送る
+  if (!SELFTEST && !SHOT) { setTimeout(trialAutoSend, 2 * 60e3); timers.push(setInterval(trialAutoSend, 3 * 3600e3)) }
 })
 
 // ---------- 自己テスト（npm run selftest） ----------
@@ -1226,7 +1322,37 @@ async function selftest() {
     const quiet = lib.readEvents().at(-1)
     check('記録だけの週は、送信してもボードを出さず、記録だけ残す', !cardWin.isVisible() && !shown && quiet.type === 'submit' && quiet.board === false, quiet)
     session('idle'); await wait(900)
-    lib.write('trial.json', { ...lib.read('trial.json', {}), boardFrom: null })
+    // 待ち時間の過ごし方の質問：返事が届いたときに出て、押した答えだけが残る
+    lib.write('trial.json', { ...lib.read('trial.json', {}), ask: true, askMinWaitSec: 0 })
+    session('busy'); await wait(900); session('idle'); await wait(1600)
+    t = await text()
+    check('返事が届くと、待ち時間の過ごし方を聞く', shown?.mode === 'ask' && cardWin.isVisible() && /何をしていましたか/.test(t) && /課題・勉強/.test(t), t.replace(/\n/g, ' / '))
+    check('質問の画面', true, await shot('aima-ask.png'))
+    await cardWin.webContents.executeJavaScript(`document.querySelector('[data-act="ans:task"]').click()`); await wait(300)
+    const last2 = lib.readEvents().slice(-2)
+    check('答えは選んだ記号だけが残り、ボードはしまわれる', !shown && last2[0].type === 'ask' && last2[1].type === 'answer' && last2[1].choice === 'task', last2)
+    session('busy'); await wait(900); session('idle'); await wait(1200)
+    check('続けては聞かない（前の質問から間をあける）', !shown && lib.readEvents().filter(e => e.type === 'ask').length === 1)
+    const exp2 = JSON.stringify(lib.exportEvents(lib.readEvents()))
+    check('書き出しに、質問と答え・締切までの時間が入る', /"type":"ask"/.test(exp2) && /"choice":"task"/.test(exp2) && /"dueInH":\d+/.test(exp2) && /"taskDone":false/.test(exp2))
+    lib.write('trial.json', { ...lib.read('trial.json', {}), boardFrom: null, ask: false })
+    await wait(900)
+    // 自動で送る：同意した人だけ。送る中身に課題名は入らない。同じ日に 2 回は送らない
+    let got = []
+    const srv = http.createServer((req, res) => { let b = ''; req.on('data', d => { b += d }); req.on('end', () => { got.push(b); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}') }) })
+    await new Promise(r => srv.listen(0, '127.0.0.1', r))
+    const setTrial = patch => lib.write('trial.json', { ...lib.read('trial.json', {}), ...patch })
+    setTrial({ uploadUrl: `http://127.0.0.1:${srv.address().port}/`, consent: false })
+    await trialAutoSend()
+    check('同意していない人の記録は送らない', got.length === 0 && boardOn())
+    setTrial({ consent: true })
+    const sent = await trialAutoSend()
+    const body = got[0] ?? ''
+    check('同意した人の記録は自動で送り、課題名は入らない', sent.ok && /"format":"aima-trial-1"/.test(body) && /"type":"answer"/.test(body) && !/Lecture|投稿|moodle|スマート/.test(body) && !!lib.read('trial.json', {}).lastSentAt, body.slice(0, 120))
+    await trialAutoSend()
+    check('前に送ってから 20 時間たつまでは、もう一度は送らない', got.length === 1)
+    srv.close()
+    setTrial({ uploadUrl: null, consent: undefined })
 
     // つかんで強く引くと紐がちぎれ、運んだ場所に留まる。次に出すときもそこに出る
     // ボードが降りてきて止まるまで待ってから引く（出した直後は描画が間引かれることがある）
