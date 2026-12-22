@@ -5,7 +5,7 @@
   "median": 90.35312706299715,
   "p10": 43.606581230043965,
   "p90": 164.55636973149345,
-  "mean": 98.57483359435342,
+  "mean": 98.57483359435344,
   "bins": [
    "0",
    "20",
@@ -145,30 +145,120 @@
   "trials": 3000,
   "policies": {
    "Not split": {
-    "inside_per_day": 0.897595238095238,
-    "cut_off_per_day": 17.785659076803405,
-    "on_time_pct": 8.020833333333332
+    "inside_per_day": 0.851547619047619,
+    "cut_off_per_day": 17.865389381450935,
+    "on_time_pct": 7.525
    },
    "Random": {
-    "inside_per_day": 6.105333333333333,
-    "cut_off_per_day": 4.542062129307932,
-    "on_time_pct": 16.1
+    "inside_per_day": 6.05202380952381,
+    "cut_off_per_day": 4.513358851125251,
+    "on_time_pct": 15.995833333333334
    },
    "Shortest step first": {
-    "inside_per_day": 6.003619047619048,
-    "cut_off_per_day": 3.9244931401822214,
-    "on_time_pct": 23.145833333333332
+    "inside_per_day": 6.0140714285714285,
+    "cut_off_per_day": 3.919158783183808,
+    "on_time_pct": 22.95
    },
    "Earliest deadline first": {
-    "inside_per_day": 6.491404761904762,
-    "cut_off_per_day": 4.825493498206897,
-    "on_time_pct": 18.858333333333334
+    "inside_per_day": 6.451833333333333,
+    "cut_off_per_day": 4.839032049227145,
+    "on_time_pct": 18.904166666666665
    },
    "AI-ma": {
-    "inside_per_day": 6.463952380952381,
-    "cut_off_per_day": 4.848687198627891,
-    "on_time_pct": 17.55416666666667
+    "inside_per_day": 6.460166666666667,
+    "cut_off_per_day": 4.865431583971791,
+    "on_time_pct": 17.366666666666667
    }
   }
+ },
+ "study": {
+  "starts_at_minute": 1320,
+  "finish_bonus_multiplier": 2.0,
+  "conditions": [
+   {
+    "weekday_min": 60,
+    "weekend_min": 120,
+    "policies": {
+     "No AI waits": {
+      "inside_per_day": 0.0,
+      "cut_off_per_day": 0.0,
+      "on_time_pct": 88.54166666666667,
+      "on_time_delta_pp": 0.0
+     },
+     "Random": {
+      "inside_per_day": 3.8936797218808232,
+      "cut_off_per_day": 2.9313090346486357,
+      "on_time_pct": 89.85416666666667,
+      "on_time_delta_pp": 1.3125
+     },
+     "Shortest step first": {
+      "inside_per_day": 3.842732163138926,
+      "cut_off_per_day": 2.3104602939886263,
+      "on_time_pct": 89.80833333333334,
+      "on_time_delta_pp": 1.2666666666666657
+     },
+     "Earliest deadline first": {
+      "inside_per_day": 3.953550716614649,
+      "cut_off_per_day": 2.900265833702106,
+      "on_time_pct": 91.47083333333333,
+      "on_time_delta_pp": 2.92916666666666
+     },
+     "AI-ma": {
+      "inside_per_day": 4.033234400649102,
+      "cut_off_per_day": 3.0765789877172987,
+      "on_time_pct": 91.4,
+      "on_time_delta_pp": 2.8583333333333343
+     },
+     "AI-ma + finish bonus": {
+      "inside_per_day": 4.0286710994356385,
+      "cut_off_per_day": 3.073064817754957,
+      "on_time_pct": 91.4,
+      "on_time_delta_pp": 2.8583333333333343
+     }
+    }
+   },
+   {
+    "weekday_min": 30,
+    "weekend_min": 60,
+    "policies": {
+     "No AI waits": {
+      "inside_per_day": 0.0,
+      "cut_off_per_day": 0.0,
+      "on_time_pct": 32.27916666666667,
+      "on_time_delta_pp": 0.0
+     },
+     "Random": {
+      "inside_per_day": 5.258917681050918,
+      "cut_off_per_day": 4.072370900302676,
+      "on_time_pct": 40.675,
+      "on_time_delta_pp": 8.395833333333329
+     },
+     "Shortest step first": {
+      "inside_per_day": 5.253076640154755,
+      "cut_off_per_day": 3.4399574680727723,
+      "on_time_pct": 40.8,
+      "on_time_delta_pp": 8.520833333333329
+     },
+     "Earliest deadline first": {
+      "inside_per_day": 5.640795503315958,
+      "cut_off_per_day": 4.220439042921134,
+      "on_time_pct": 42.99583333333333,
+      "on_time_delta_pp": 10.716666666666661
+     },
+     "AI-ma": {
+      "inside_per_day": 5.674572692220382,
+      "cut_off_per_day": 4.35125932652771,
+      "on_time_pct": 42.25416666666667,
+      "on_time_delta_pp": 9.975000000000001
+     },
+     "AI-ma + finish bonus": {
+      "inside_per_day": 5.67424879133935,
+      "cut_off_per_day": 4.349317763459899,
+      "on_time_pct": 42.25416666666667,
+      "on_time_delta_pp": 9.975000000000001
+     }
+    }
+   }
+  ]
  }
 }
