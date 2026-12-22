@@ -1125,7 +1125,7 @@ function showControl() {
     controlWin.show()
     // 送り先が決まっている試行版で、まだ答えていない人には、参加するかを 1 回聞く
     const t = trialCfg()
-    if (!SELFTEST && !SHOT && lib.sendable(t.uploadUrl) && t.consent == null && lib.read('config.json', {}).setupDone) setTimeout(() => trialConsent().catch(() => {}), 800)
+    if (!SELFTEST && !SHOT && lib.sendable(t.uploadUrl) && t.consent == null && (c => c.setupDone || c.moodle?.calendarUrl || c.notion?.token)(lib.read('config.json', {}))) setTimeout(() => trialConsent().catch(() => {}), 800)
   })
   controlWin.on('close', e => {
     if (quitting) return
